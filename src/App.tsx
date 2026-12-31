@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ChangeEvent } from 'react';
 import './App.css';
 import { ApiSettingsModal } from './components/ApiSettingsModal';
 import { HelpModal } from './components/HelpModal';
@@ -39,6 +39,11 @@ import {
   type CopyHistoryItem,
 } from './utils/historyStorage';
 import {
+  dataUrlToAttachedImage,
+  resizeImageFile,
+  type AttachedReferenceImage,
+} from './utils/imageResize';
+import {
   checkNegativePhrases,
   type NegativeWarning,
 } from './utils/negativeChecker';
@@ -57,6 +62,8 @@ import {
 
 type Mode = 'create' | 'character' | 'edit' | 'presets';
 type EditSubMode = 'diff' | 'multiref';
+
+const MAX_REFERENCE_IMAGES = 4;
 
 const ASPECT_RATIOS: readonly AspectRatio[] = ['1:1', '16:9', '9:16', '4:3', '3:4'];
 const VISUAL_CATEGORIES: readonly VisualCategory[] = [
@@ -272,6 +279,11 @@ function App() {
     detectApiKeyStorageMode()
   );
   const [imageSize, setImageSize] = useState<ImageSizeOption>('1K');
+  const [attachedImages, setAttachedImages] = useState<AttachedReferenceImage[]>(
+    []
+  );
+  const [isProcessingImages, setIsProcessingImages] = useState(false);
+  const [imageUploadError, setImageUploadError] = useState<string | null>(null);
   const [isGeneratingImage, setIsGeneratingImage] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
   const [generatedImage, setGeneratedImage] = useState<GenerateImageResult | null>(
@@ -468,7 +480,7 @@ function App() {
 
   // マルチリファレンス操作
   const handleAddMultiRefItem = () => {
-    if (multiRefState.items.length >= 4) return;
+    if (multiRefState.items.length >= MAX_REFERENCE_IMAGES) return;
     const defaultRoles: MultiRefRole[] = ['subject', 'background', 'outfit', 'style'];
     const nextRole = defaultRoles[multiRefState.items.length] ?? 'item';
     setMultiRefState((prev) => ({
@@ -498,6 +510,51 @@ function App() {
         item.id === id ? { ...item, ...patch } : item
       ),
     }));
+  };
+
+  // 参照画像アップロード（自動リサイズ＋Base64化）
+  const handleReferenceFileChange = async (
+    event: ChangeEvent<HTMLInputElement>
+  ) => {
+    const fileList = event.target.files;
+    if (!fileList || fileList.length === 0) return;
+
+    const remainingSlots = MAX_REFERENCE_IMAGES - attachedImages.length;
+    if (remainingSlots <= 0) {
+      setImageUploadError(`参照画像は最大${MAX_REFERENCE_IMAGES}枚までです。`);
+      event.target.value = '';
+      return;
+    }
+
+    const files = Array.from(fileList).slice(0, remainingSlots);
+    setIsProcessingImages(true);
+    setImageUploadError(null);
+
+    try {
+      const converted = await Promise.all(
+        files.map((file) => resizeImageFile(file))
+      );
+      setAttachedImages((prev) => [...prev, ...converted]);
+      if (fileList.length > remainingSlots) {
+        setImageUploadError(
+          `最大${MAX_REFERENCE_IMAGES}枚までのため、先頭${remainingSlots}枚のみ追加しました。`
+        );
+      }
+    } catch (err) {
+      setImageUploadError(
+        err instanceof Error
+          ? err.message
+          : '画像の読み込み・変換に失敗しました。'
+      );
+    } finally {
+      setIsProcessingImages(false);
+      event.target.value = '';
+    }
+  };
+
+  const handleRemoveAttachedImage = (id: string) => {
+    setAttachedImages((prev) => prev.filter((img) => img.id !== id));
+    setImageUploadError(null);
   };
 
   // 新規作成ビルダー用プリセット操作（過去データ互換マージ）
@@ -598,6 +655,10 @@ function App() {
         prompt: displayPrompt,
         aspectRatio: currentAspectRatio,
         imageSize,
+        referenceImages: attachedImages.map(({ mimeType, base64Data }) => ({
+          mimeType,
+          base64Data,
+        })),
       });
       setGeneratedImage(res);
     } catch (err) {
@@ -616,6 +677,27 @@ function App() {
     link.href = generatedImage.imageDataUrl;
     link.download = `nano-banana-${Date.now()}.${ext}`;
     link.click();
+  };
+
+  const handleUseGeneratedForDiffEdit = () => {
+    if (!generatedImage) return;
+    try {
+      const refImage = dataUrlToAttachedImage(
+        generatedImage.imageDataUrl,
+        '直前の生成画像'
+      );
+      setAttachedImages([refImage]);
+      setImageUploadError(null);
+      setMode('edit');
+      setEditSubMode('diff');
+      setManualPrompt(null);
+    } catch (err) {
+      setApiError(
+        err instanceof Error
+          ? err.message
+          : '生成画像の参照セットに失敗しました。'
+      );
+    }
   };
 
   const handleReset = () => {
@@ -1085,7 +1167,7 @@ function App() {
                 <div className="card-section">
                   <h2>生成済み画像の修正指示を作る</h2>
                   <p className="section-note">
-                    Geminiで生成した直後のチャットに貼り付けて使います。「残すもの」と「変えるもの」を分けると崩れにくくなります。
+                    Geminiで生成した直後のチャットに貼り付けて使います。API直接生成を使う場合は右側の「参照画像」に元画像を添付してください。
                   </p>
 
                   <div className="field-group">
@@ -1140,7 +1222,7 @@ function App() {
                 <div className="card-section">
                   <h2>複数画像の合成・役割指定（マルチリファレンス）</h2>
                   <p className="section-note">
-                    Geminiへ複数枚の画像を添付する際、「画像1＝人物、画像2＝背景」のように役割を明示して自然に合成します。
+                    Geminiへ複数枚の画像を添付する際、「画像1＝人物、画像2＝背景」のように役割を明示して自然に合成します。API直接生成を使う場合は右側の「参照画像」に同じ順番で添付してください。
                   </p>
 
                   {multiRefState.items.map((item, idx) => (
@@ -1196,7 +1278,7 @@ function App() {
                     </div>
                   ))}
 
-                  {multiRefState.items.length < 4 && (
+                  {multiRefState.items.length < MAX_REFERENCE_IMAGES && (
                     <button
                       type="button"
                       className="sync-button"
@@ -1376,16 +1458,88 @@ function App() {
                 </select>
               </div>
 
+              {/* API送信用 参照画像アップロード（差分編集・マルチリファレンス対応） */}
+              <div className="field-group">
+                <div className="ref-upload-header">
+                  <label htmlFor="api-ref-images">
+                    API送信用 参照画像（任意・{attachedImages.length}/
+                    {MAX_REFERENCE_IMAGES}枚）
+                  </label>
+                  {attachedImages.length > 0 && (
+                    <button
+                      type="button"
+                      className="reset-button"
+                      onClick={() => {
+                        setAttachedImages([]);
+                        setImageUploadError(null);
+                      }}
+                    >
+                      全解除
+                    </button>
+                  )}
+                </div>
+
+                <input
+                  id="api-ref-images"
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="ref-file-input"
+                  disabled={
+                    isProcessingImages ||
+                    attachedImages.length >= MAX_REFERENCE_IMAGES
+                  }
+                  onChange={handleReferenceFileChange}
+                />
+
+                {isProcessingImages && (
+                  <p className="notice-text">画像をリサイズして読み込み中…</p>
+                )}
+
+                {imageUploadError && (
+                  <p className="api-feedback api-feedback-error" role="alert">
+                    {imageUploadError}
+                  </p>
+                )}
+
+                {attachedImages.length > 0 && (
+                  <ul className="ref-thumb-grid">
+                    {attachedImages.map((img, idx) => (
+                      <li key={img.id} className="ref-thumb-item">
+                        <span className="ref-thumb-badge">画像{idx + 1}</span>
+                        <img
+                          src={img.dataUrl}
+                          alt={`参照画像${idx + 1}: ${img.name}`}
+                          className="ref-thumb-img"
+                        />
+                        <button
+                          type="button"
+                          className="ref-thumb-remove"
+                          aria-label={`参照画像${idx + 1}を削除`}
+                          onClick={() => handleRemoveAttachedImage(img.id)}
+                        >
+                          ✕
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
               <button
                 type="button"
                 className="secondary-button"
-                disabled={!canCopy || isGeneratingImage}
+                disabled={!canCopy || isGeneratingImage || isProcessingImages}
                 onClick={handleGenerateWithApi}
               >
                 {isGeneratingImage
                   ? 'APIで生成中…'
                   : apiKeyMask
-                  ? 'APIで直接生成（BYOK）'
+                  ? `APIで直接生成（BYOK${
+                      attachedImages.length > 0
+                        ? `・参照${attachedImages.length}枚`
+                        : ''
+                    }）`
                   : 'APIキーを設定して直接生成'}
               </button>
 
@@ -1415,14 +1569,10 @@ function App() {
                     </button>
                     <button
                       type="button"
-                      className="reset-button"
-                      onClick={() => {
-                        setMode('edit');
-                        setEditSubMode('diff');
-                        setManualPrompt(null);
-                      }}
+                      className="sync-button"
+                      onClick={handleUseGeneratedForDiffEdit}
                     >
-                      差分編集タブへ
+                      この画像を元に差分編集
                     </button>
                   </div>
                 </div>
