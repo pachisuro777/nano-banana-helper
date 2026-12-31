@@ -3,7 +3,12 @@ import './App.css';
 import { PURPOSE_PRESETS } from './data/purposes';
 import { SAMPLE_TEMPLATES } from './data/samples';
 import { VISUAL_CATEGORY_LABELS, VISUAL_OPTIONS } from './data/visualOptions';
+import {
+  CharacterBuilder,
+  INITIAL_CHARACTER_STATE,
+} from './features/character/CharacterBuilder';
 import { PresetManager } from './features/presets/PresetManager';
+import type { CharacterState } from './types/character';
 import type {
   AspectRatio,
   BuilderState,
@@ -11,6 +16,7 @@ import type {
   SavedPreset,
   VisualCategory,
 } from './types/prompt';
+import { buildCharacterPrompt } from './utils/characterPromptBuilder';
 import {
   checkNegativePhrases,
   type NegativeWarning,
@@ -21,7 +27,7 @@ import {
 } from './utils/promptBuilder';
 import { loadPresets, savePresets } from './utils/storage';
 
-type Mode = 'create' | 'edit' | 'presets';
+type Mode = 'create' | 'character' | 'edit' | 'presets';
 
 const ASPECT_RATIOS: readonly AspectRatio[] = ['1:1', '16:9', '9:16', '4:3', '3:4'];
 const VISUAL_CATEGORIES: readonly VisualCategory[] = [
@@ -54,6 +60,9 @@ const INITIAL_EDIT_STATE: DiffEditState = {
 function App() {
   const [mode, setMode] = useState<Mode>('create');
   const [builder, setBuilder] = useState<BuilderState>(INITIAL_BUILDER_STATE);
+  const [character, setCharacter] = useState<CharacterState>(
+    INITIAL_CHARACTER_STATE
+  );
   const [editState, setEditState] = useState<DiffEditState>(INITIAL_EDIT_STATE);
   const [presets, setPresets] = useState<SavedPreset[]>(() => loadPresets());
   const [manualPrompt, setManualPrompt] = useState<string | null>(null);
@@ -63,19 +72,34 @@ function App() {
     savePresets(presets);
   }, [presets]);
 
-  // presetsタブ表示中も、新規作成ビルダー側の現在のプロンプトをプレビュー表示する
   const result = useMemo(() => {
+    if (mode === 'character') {
+      return buildCharacterPrompt(character);
+    }
     if (mode === 'edit') {
       return buildDiffEditPrompt(editState);
     }
     return buildGenerationPrompt(builder, PURPOSE_PRESETS, VISUAL_OPTIONS);
-  }, [mode, builder, editState]);
+  }, [mode, builder, character, editState]);
 
   const isManualEditing = manualPrompt !== null;
   const displayPrompt = isManualEditing ? manualPrompt : result.prompt;
   const canCopy = displayPrompt.trim().length > 0;
 
   const negativeWarnings = useMemo(() => {
+    if (mode === 'character') {
+      return checkNegativePhrases([
+        { key: 'hairStyle', label: '髪型', value: character.hairStyle },
+        { key: 'hairColor', label: '髪色・質感', value: character.hairColor },
+        { key: 'eyeDetail', label: '目・瞳の特徴', value: character.eyeDetail },
+        { key: 'skinAndBody', label: '肌質・体型', value: character.skinAndBody },
+        { key: 'uniqueTraits', label: '固有の特徴', value: character.uniqueTraits },
+        { key: 'outfitDetail', label: '具体的な服装', value: character.outfitDetail },
+        { key: 'accessories', label: '小物・バッグ', value: character.accessories },
+        { key: 'backgroundText', label: '背景・場所', value: character.backgroundText },
+        { key: 'extraNotes', label: 'その他のこだわり', value: character.extraNotes },
+      ]);
+    }
     if (mode === 'edit') {
       return checkNegativePhrases([
         {
@@ -91,7 +115,7 @@ function App() {
       { key: 'action', label: '何をしているか', value: builder.action },
       { key: 'extraNotes', label: 'その他のこだわり', value: builder.extraNotes },
     ]);
-  }, [mode, builder, editState]);
+  }, [mode, builder, character, editState]);
 
   const handleModeChange = (nextMode: Mode) => {
     setMode(nextMode);
@@ -140,6 +164,26 @@ function App() {
   const handleApplySuggestion = (warning: NegativeWarning) => {
     if (!warning.replaceWith) return;
     const replacement = warning.replaceWith;
+
+    if (mode === 'character') {
+      const key = warning.fieldKey as keyof Pick<
+        CharacterState,
+        | 'hairStyle'
+        | 'hairColor'
+        | 'eyeDetail'
+        | 'skinAndBody'
+        | 'uniqueTraits'
+        | 'outfitDetail'
+        | 'accessories'
+        | 'backgroundText'
+        | 'extraNotes'
+      >;
+      setCharacter((prev) => ({
+        ...prev,
+        [key]: prev[key].replace(warning.matchedText, replacement),
+      }));
+      return;
+    }
 
     if (mode === 'edit') {
       if (warning.fieldKey === 'changeElements') {
@@ -208,7 +252,9 @@ function App() {
   };
 
   const handleReset = () => {
-    if (mode === 'edit') {
+    if (mode === 'character') {
+      setCharacter(INITIAL_CHARACTER_STATE);
+    } else if (mode === 'edit') {
       setEditState(INITIAL_EDIT_STATE);
     } else {
       setBuilder(INITIAL_BUILDER_STATE);
@@ -236,10 +282,17 @@ function App() {
         </button>
         <button
           type="button"
+          className={`tab-button ${mode === 'character' ? 'active' : ''}`}
+          onClick={() => handleModeChange('character')}
+        >
+          人物・キャラ作成
+        </button>
+        <button
+          type="button"
           className={`tab-button ${mode === 'edit' ? 'active' : ''}`}
           onClick={() => handleModeChange('edit')}
         >
-          2回目以降の修正（差分編集）
+          差分編集（修正）
         </button>
         <button
           type="button"
@@ -434,6 +487,9 @@ function App() {
                 </div>
               </div>
             </>
+          ) : mode === 'character' ? (
+            /* 人物・キャラ作成モード */
+            <CharacterBuilder value={character} onChange={setCharacter} />
           ) : mode === 'edit' ? (
             /* 差分編集モード */
             <div className="card-section">

@@ -233,7 +233,8 @@ body {
 }
 
 .field-group input[type='text'],
-.field-group textarea {
+.field-group textarea,
+.field-group select {
   width: 100%;
   max-width: 100%;
   padding: 10px 12px;
@@ -243,6 +244,89 @@ body {
   font-family: inherit;
   background: #ffffff;
   color: var(--text);
+}
+
+.two-col-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.two-col-fields .field-group {
+  margin-bottom: 0;
+}
+
+.chip-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.choice-chip {
+  min-height: 38px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.86rem;
+  cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+.choice-chip:hover {
+  border-color: var(--primary);
+}
+
+.choice-chip.selected {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.accordion-section {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  margin-bottom: 12px;
+  overflow: hidden;
+}
+
+.accordion-summary {
+  padding: 14px 18px;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--text);
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #f9fafb;
+}
+
+.accordion-summary::-webkit-details-marker {
+  display: none;
+}
+
+.accordion-summary::after {
+  content: '＋';
+  font-size: 1rem;
+  color: var(--primary);
+}
+
+.accordion-section[open] .accordion-summary {
+  border-bottom: 1px solid var(--border);
+}
+
+.accordion-section[open] .accordion-summary::after {
+  content: '－';
+}
+
+.accordion-body {
+  padding: 16px 18px;
 }
 
 .ratio-row {
@@ -638,7 +722,7 @@ body {
   }
 }
 
-/* スマートフォン最適化 */
+/* スマートフォン最適化（4タブ：2列×2段） */
 @media (max-width: 600px) {
   .app-container {
     padding: 14px 12px 36px;
@@ -654,7 +738,7 @@ body {
 
   .tab-bar {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 6px;
     margin-bottom: 14px;
   }
@@ -662,7 +746,7 @@ body {
   .tab-button {
     max-width: none;
     padding: 8px 6px;
-    font-size: 0.78rem;
+    font-size: 0.82rem;
     line-height: 1.25;
   }
 
@@ -670,6 +754,20 @@ body {
   .output-card {
     padding: 14px 12px;
     margin-bottom: 12px;
+  }
+
+  .accordion-summary {
+    padding: 12px 14px;
+    font-size: 0.9rem;
+  }
+
+  .accordion-body {
+    padding: 14px 12px;
+  }
+
+  .two-col-fields {
+    grid-template-columns: 1fr;
+    gap: 10px;
   }
 
   .option-grid {

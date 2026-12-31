@@ -1,0 +1,148 @@
+import {
+  CHAR_ANGLES,
+  CHAR_COLOR_TONES,
+  CHAR_DOFS,
+  CHAR_EXPRESSIONS,
+  CHAR_FRAMINGS,
+  CHAR_GAZES,
+  CHAR_LENSES,
+  CHAR_LIGHTINGS,
+  CHAR_OUTFIT_CATEGORIES,
+  CHAR_POSES,
+  CHAR_STYLE_OPTIONS,
+} from '../data/characterOptions';
+import type { CharacterOption, CharacterState } from '../types/character';
+import type { BuiltPromptResult } from '../types/prompt';
+
+const ASPECT_LABELS: Record<CharacterState['aspectRatio'], string> = {
+  '1:1': '正方形（1:1）',
+  '16:9': '横長（16:9）',
+  '9:16': '縦長（9:16）',
+  '4:3': '標準の横長（4:3）',
+  '3:4': '標準の縦長（3:4）',
+};
+
+const norm = (s: string): string | null => {
+  const t = s.trim();
+  return t.length > 0 ? t : null;
+};
+
+const pick = (list: readonly CharacterOption[], id: string | null): string | null => {
+  if (!id) return null;
+  return list.find((item) => item.id === id)?.promptPhrase ?? null;
+};
+
+export function buildCharacterPrompt(state: CharacterState): BuiltPromptResult {
+  const styleObj = CHAR_STYLE_OPTIONS.find((s) => s.id === state.styleType);
+  const lines: string[] = [];
+  const hints: string[] = [];
+
+  // 1. 出力タイプと基本コンテキスト
+  if (state.turnaroundSheet) {
+    lines.push(
+      `${styleObj?.promptPhrase ?? '人物'}の三面図（正面・斜め45度・横90度の3視点を1枚に並べたキャラクターリファレンスシート）を作成してください。`
+    );
+  } else {
+    lines.push(`${styleObj?.promptPhrase ?? '人物画像'}を作成してください。`);
+  }
+
+  // 2. 人物の基本属性
+  const identityParts: string[] = [];
+  if (state.ageGroup !== '指定なし') identityParts.push(state.ageGroup);
+  if (state.gender !== '指定なし') identityParts.push(state.gender);
+  if (state.soloOnly) identityParts.push('1人のみ（他の人物は含めない）');
+
+  if (identityParts.length > 0) {
+    lines.push(`被写体：${identityParts.join('、')}。`);
+  } else {
+    hints.push('性別や年代を指定すると、イメージに近い人物が出やすくなります。');
+  }
+
+  // 3. 顔・髪・特徴（一貫性トークン）
+  const appearanceParts: string[] = [];
+  const hairStyle = norm(state.hairStyle);
+  const hairColor = norm(state.hairColor);
+  if (hairStyle || hairColor) {
+    appearanceParts.push(`髪は${[hairColor, hairStyle].filter(Boolean).join('の')}`);
+  }
+  const eyeDetail = norm(state.eyeDetail);
+  if (eyeDetail) appearanceParts.push(`瞳・目元は${eyeDetail}`);
+  const skinAndBody = norm(state.skinAndBody);
+  if (skinAndBody) appearanceParts.push(`肌・体型は${skinAndBody}`);
+  const uniqueTraits = norm(state.uniqueTraits);
+  if (uniqueTraits) appearanceParts.push(`特徴・装飾として${uniqueTraits}`);
+
+  const expression = pick(CHAR_EXPRESSIONS, state.expressionId);
+  const gaze = pick(CHAR_GAZES, state.gazeId);
+  if (expression) appearanceParts.push(`表情は${expression}`);
+  if (gaze) appearanceParts.push(gaze);
+
+  if (appearanceParts.length > 0) {
+    lines.push(`外見・表情：${appearanceParts.join('、')}。`);
+  }
+
+  // 4. 服装・小物
+  const outfitParts: string[] = [];
+  const outfitCat = pick(CHAR_OUTFIT_CATEGORIES, state.outfitCategoryId);
+  if (outfitCat) outfitParts.push(outfitCat);
+  const outfitDetail = norm(state.outfitDetail);
+  if (outfitDetail) outfitParts.push(outfitDetail);
+  const accessories = norm(state.accessories);
+  if (accessories) outfitParts.push(`小物として${accessories}`);
+
+  if (outfitParts.length > 0) {
+    lines.push(`服装・持ち物：${outfitParts.join('、')}。`);
+  }
+
+  // 5. 構図・ポーズ・カメラ
+  const shotParts = [
+    pick(CHAR_FRAMINGS, state.framingId),
+    pick(CHAR_POSES, state.poseId),
+    pick(CHAR_ANGLES, state.angleId),
+    pick(CHAR_LENSES, state.lensId),
+    pick(CHAR_DOFS, state.dofId),
+  ].filter((v): v is string => v !== null);
+
+  if (shotParts.length > 0) {
+    lines.push(`構図・撮影設定：${shotParts.join('、')}。`);
+  }
+
+  // 6. 光・色調・質感補正
+  const visualParts = [
+    pick(CHAR_LIGHTINGS, state.lightingId),
+    pick(CHAR_COLOR_TONES, state.colorToneId),
+  ].filter((v): v is string => v !== null);
+
+  if (state.styleType === 'photo' && state.naturalSkinPhoto) {
+    visualParts.push('過度なレタッチやプラスチック感を避けた自然な肌の質感');
+  }
+
+  if (visualParts.length > 0) {
+    lines.push(`光・色調：${visualParts.join('、')}。`);
+  }
+
+  // 7. 背景設定
+  if (state.backgroundMode === 'plain_white') {
+    lines.push('背景：人物が際立つシンプルな無地の白背景。');
+  } else if (state.backgroundMode === 'transparent_cutout') {
+    lines.push('背景：切り抜き素材として使える透過背景（背景要素や落ち影は入れない）。');
+  } else {
+    const bg = norm(state.backgroundText);
+    if (bg) lines.push(`背景・場所：${bg}。`);
+  }
+
+  // 8. 補足メモ
+  const extra = norm(state.extraNotes);
+  if (extra) {
+    lines.push(`追加のこだわり：${extra}`);
+  }
+
+  // 9. 比率
+  lines.push(`画像の比率は${ASPECT_LABELS[state.aspectRatio]}にしてください。`);
+
+  return {
+    prompt: lines.join('\n'),
+    isReady: true,
+    hints,
+  };
+}
