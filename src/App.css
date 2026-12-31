@@ -1162,3 +1162,78 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+/* スマホ表示（〜600px）の崩れ防止・タッチ最適化 */
+@media (max-width: 600px) {
+  .app-header-top {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .help-button {
+    align-self: flex-end;
+  }
+
+  .pro-mode-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .pro-mode-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .pro-active-badge {
+    margin-left: 0;
+  }
+
+  .pro-mode-actions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .pro-clear-button,
+  .pro-toggle-button {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .color-picker-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .color-swatch-input {
+    width: 56px;
+    height: 44px;
+  }
+
+  .color-hex-code {
+    white-space: nowrap;
+  }
+
+  .multiref-item-card,
+  .multiref-item-card .two-col-fields,
+  .multiref-item-card .field-group {
+    min-width: 0;
+  }
+
+  .multiref-item-card .two-col-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .history-item-button {
+    min-width: 0;
+  }
+
+  .modal-overlay {
+    min-height: 100dvh;
+  }
+
+  .modal-content {
+    max-height: 90dvh;
+  }
+}

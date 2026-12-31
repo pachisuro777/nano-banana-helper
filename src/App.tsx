@@ -117,6 +117,124 @@ const INITIAL_MULTIREF_STATE: MultiRefState = {
   aspectRatio: '1:1',
 };
 
+const CHARACTER_TEXT_KEYS = new Set<
+  keyof Pick<
+    CharacterState,
+    | 'hairStyle'
+    | 'hairColor'
+    | 'eyeDetail'
+    | 'skinAndBody'
+    | 'uniqueTraits'
+    | 'outfitDetail'
+    | 'accessories'
+    | 'backgroundText'
+    | 'sceneLocation'
+    | 'sceneAction'
+    | 'sceneOutfit'
+    | 'textureFidelity'
+    | 'extraNotes'
+  >
+>([
+  'hairStyle',
+  'hairColor',
+  'eyeDetail',
+  'skinAndBody',
+  'uniqueTraits',
+  'outfitDetail',
+  'accessories',
+  'backgroundText',
+  'sceneLocation',
+  'sceneAction',
+  'sceneOutfit',
+  'textureFidelity',
+  'extraNotes',
+]);
+
+const BUILDER_TEXT_KEYS = new Set<
+  keyof Pick<
+    BuilderState,
+    | 'subject'
+    | 'location'
+    | 'action'
+    | 'layerBackground'
+    | 'layerMidground'
+    | 'layerForeground'
+    | 'extraNotes'
+  >
+>([
+  'subject',
+  'location',
+  'action',
+  'layerBackground',
+  'layerMidground',
+  'layerForeground',
+  'extraNotes',
+]);
+
+function isCharacterTextKey(
+  key: string
+): key is keyof Pick<
+  CharacterState,
+  | 'hairStyle'
+  | 'hairColor'
+  | 'eyeDetail'
+  | 'skinAndBody'
+  | 'uniqueTraits'
+  | 'outfitDetail'
+  | 'accessories'
+  | 'backgroundText'
+  | 'sceneLocation'
+  | 'sceneAction'
+  | 'sceneOutfit'
+  | 'textureFidelity'
+  | 'extraNotes'
+> {
+  return CHARACTER_TEXT_KEYS.has(
+    key as keyof Pick<
+      CharacterState,
+      | 'hairStyle'
+      | 'hairColor'
+      | 'eyeDetail'
+      | 'skinAndBody'
+      | 'uniqueTraits'
+      | 'outfitDetail'
+      | 'accessories'
+      | 'backgroundText'
+      | 'sceneLocation'
+      | 'sceneAction'
+      | 'sceneOutfit'
+      | 'textureFidelity'
+      | 'extraNotes'
+    >
+  );
+}
+
+function isBuilderTextKey(
+  key: string
+): key is keyof Pick<
+  BuilderState,
+  | 'subject'
+  | 'location'
+  | 'action'
+  | 'layerBackground'
+  | 'layerMidground'
+  | 'layerForeground'
+  | 'extraNotes'
+> {
+  return BUILDER_TEXT_KEYS.has(
+    key as keyof Pick<
+      BuilderState,
+      | 'subject'
+      | 'location'
+      | 'action'
+      | 'layerBackground'
+      | 'layerMidground'
+      | 'layerForeground'
+      | 'extraNotes'
+    >
+  );
+}
+
 function App() {
   const [mode, setMode] = useState<Mode>('create');
   const [editSubMode, setEditSubMode] = useState<EditSubMode>('diff');
@@ -280,22 +398,8 @@ function App() {
     const replacement = warning.replaceWith;
 
     if (mode === 'character') {
-      const key = warning.fieldKey as keyof Pick<
-        CharacterState,
-        | 'hairStyle'
-        | 'hairColor'
-        | 'eyeDetail'
-        | 'skinAndBody'
-        | 'uniqueTraits'
-        | 'outfitDetail'
-        | 'accessories'
-        | 'backgroundText'
-        | 'sceneLocation'
-        | 'sceneAction'
-        | 'sceneOutfit'
-        | 'textureFidelity'
-        | 'extraNotes'
-      >;
+      if (!isCharacterTextKey(warning.fieldKey)) return;
+      const key = warning.fieldKey;
       setCharacter((prev) => ({
         ...prev,
         [key]: prev[key].replace(warning.matchedText, replacement),
@@ -324,16 +428,8 @@ function App() {
       return;
     }
 
-    const key = warning.fieldKey as keyof Pick<
-      BuilderState,
-      | 'subject'
-      | 'location'
-      | 'action'
-      | 'layerBackground'
-      | 'layerMidground'
-      | 'layerForeground'
-      | 'extraNotes'
-    >;
+    if (!isBuilderTextKey(warning.fieldKey)) return;
+    const key = warning.fieldKey;
     setBuilder((prev) => ({
       ...prev,
       [key]: (prev[key] ?? '').replace(warning.matchedText, replacement),

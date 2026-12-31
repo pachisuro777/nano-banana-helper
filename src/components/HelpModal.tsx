@@ -1,9 +1,47 @@
+import { useEffect, useRef } from 'react';
+
 interface HelpModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
 export function HelpModal({ isOpen, onClose }: HelpModalProps) {
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    // 開く前にフォーカスしていた要素を保持
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+
+    // 背面スクロールを抑止
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    // 閉じるボタンへ初期フォーカス
+    closeButtonRef.current?.focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = prevOverflow;
+      // 閉じた後に元のトリガーボタンへフォーカスを戻す
+      previousFocusRef.current?.focus();
+    };
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   return (
@@ -18,6 +56,7 @@ export function HelpModal({ isOpen, onClose }: HelpModalProps) {
         <div className="modal-header">
           <h2 id="help-modal-title">使い方・Nano Banana のコツ</h2>
           <button
+            ref={closeButtonRef}
             type="button"
             className="modal-close-button"
             onClick={onClose}
