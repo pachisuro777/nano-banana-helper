@@ -125,6 +125,9 @@ function App() {
         { key: 'outfitDetail', label: '具体的な服装', value: character.outfitDetail },
         { key: 'accessories', label: '小物・バッグ', value: character.accessories },
         { key: 'backgroundText', label: '背景・場所', value: character.backgroundText },
+        { key: 'sceneLocation', label: '新しい場所・背景', value: character.sceneLocation },
+        { key: 'sceneAction', label: '新しい行動', value: character.sceneAction },
+        { key: 'sceneOutfit', label: '新しい服装', value: character.sceneOutfit },
         {
           key: 'textureFidelity',
           label: '質感ディテール',
@@ -209,6 +212,9 @@ function App() {
         | 'outfitDetail'
         | 'accessories'
         | 'backgroundText'
+        | 'sceneLocation'
+        | 'sceneAction'
+        | 'sceneOutfit'
         | 'textureFidelity'
         | 'extraNotes'
       >;

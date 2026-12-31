@@ -50,9 +50,16 @@ export interface CharacterState {
   // --- 詳細調整：背景・特殊出力 ---
   backgroundMode: 'custom' | 'plain_white' | 'transparent_cutout';
   backgroundText: string;
-  turnaroundSheet: boolean;
+  turnaroundSheet: boolean;   // 三面図（正面・斜め・横）
+  expressionSheet: boolean;   // 表情差分シート（喜怒哀楽）
   naturalSkinPhoto: boolean;
   extraNotes: string;
+
+  // --- 同一キャラ・別シーン展開モード ---
+  sameCharacterMode: boolean;
+  sceneLocation: string;
+  sceneAction: string;
+  sceneOutfit: string;
 
   // --- プロ向け詳細設定 ---
   characterName: string;      // 一貫性維持用のキャラ名

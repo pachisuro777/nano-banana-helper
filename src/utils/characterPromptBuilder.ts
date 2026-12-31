@@ -40,7 +40,88 @@ export function buildCharacterPrompt(state: CharacterState): BuiltPromptResult {
   const lines: string[] = [];
   const hints: string[] = [];
 
+  // --- 同一キャラ・別シーン展開モード（参照画像添付前提） ---
+  if (state.sameCharacterMode) {
+    const charName = norm(state.characterName);
+    const nameNote = charName ? `（${charName}）` : '';
+    lines.push(
+      `添付した参照画像の人物${nameNote}と完全に同一の顔立ち・髪型・髪色・雰囲気を維持したまま、新しいシーンの${styleObj?.promptPhrase ?? '画像'}を作成してください。`
+    );
+
+    const loc = norm(state.sceneLocation);
+    const act = norm(state.sceneAction);
+    const out = norm(state.sceneOutfit);
+
+    if (loc) lines.push(`新しい場所・背景：${loc}。`);
+    if (act) lines.push(`新しい行動・ポーズ：${act}。`);
+    if (out) {
+      lines.push(`新しい服装：${out}。`);
+    } else {
+      lines.push('服装：参照画像と同じ服装を維持してください。');
+    }
+
+    if (!loc && !act && !out) {
+      hints.push('新しい場所・行動・服装のいずれかを入力すると、別シーン展開がスムーズになります。');
+    }
+
+    const expression = pick(CHAR_EXPRESSIONS, state.expressionId);
+    const gaze = pick(CHAR_GAZES, state.gazeId);
+    const shotParts = [
+      expression ? `表情は${expression}` : null,
+      gaze,
+      pick(CHAR_FRAMINGS, state.framingId),
+      pick(CHAR_POSES, state.poseId),
+      pick(CHAR_ANGLES, state.angleId),
+      pick(PRO_CAMERA_BODIES, state.cameraBodyId),
+      pick(CHAR_LENSES, state.lensId),
+      pick(CHAR_DOFS, state.dofId),
+      pick(CHAR_LIGHTINGS, state.lightingId),
+      pick(CHAR_COLOR_TONES, state.colorToneId),
+      pick(PRO_FILM_STOCKS, state.filmStockId),
+    ].filter((v): v is string => v !== null);
+
+    if (shotParts.length > 0) {
+      lines.push(`表情・構図・撮影設定：${shotParts.join('、')}。`);
+    }
+
+    const extra = norm(state.extraNotes);
+    if (extra) lines.push(`追加のこだわり：${extra}`);
+
+    lines.push('重要：参照画像の人物の同一性（顔の造形・髪型・固有の特徴）は変更しないでください。');
+    lines.push(`画像の比率は${ASPECT_LABELS[state.aspectRatio]}にしてください。`);
+    hints.push('Geminiへ貼り付ける際は、元となるキャラクター画像を1枚添付してから送信してください。');
+
+    return {
+      prompt: lines.join('\n'),
+      isReady: true,
+      hints,
+    };
+  }
+
+  // --- 通常モード / 三面図モード / 表情差分シートモード ---
+
   // 1. 出力タイプと基本コンテキスト
+  if (state.turnaroundSheet) {
+    lines.push(
+      `${styleObj?.promptPhrase ?? '人物'}の三面図（左から正面・斜め45度・横90度の3視点を同一スケール・同一の立ち姿勢で横一列に並べたキャラクターリファレンスシート）を作成してください。`
+    );
+    if (state.framingId !== 'frame_full') {
+      hints.push('三面図モードでは構図を「全身」にすると頭から足元まで揃いやすくなります。');
+    }
+    if (state.aspectRatio === '9:16' || state.aspectRatio === '3:4') {
+      hints.push('三面図モードでは3視点を横並びにするため、比率は「16:9」または「4:3」が推奨されます。');
+    }
+  } else if (state.expressionSheet) {
+    lines.push(
+      `${styleObj?.promptPhrase ?? '人物'}の表情差分シート（2×2の4分割グリッドで、同一人物の「喜び（笑顔）」「怒り」「悲しみ」「驚き・楽しい」の4つの表情を同一の画風・服装・サイズ感で並べたリファレンスシート）を作成してください。`
+    );
+    if (state.framingId === 'frame_full') {
+      hints.push('表情差分シートでは「バストアップ」または「顔のアップ」にすると表情の違いが分かりやすくなります。');
+    }
+  } else {
+    lines.push(`${styleObj?.promptPhrase ?? '人物画像'}を作成してください。`);
+  }
+
   // 安全フィルタ誤検知の事前ヒント
   const isUnderTwenty =
     state.ageGroup === '子ども（小学生くらい）' ||
@@ -56,7 +137,7 @@ export function buildCharacterPrompt(state: CharacterState): BuiltPromptResult {
     (state.role === '学生' || state.faceTypeId === 'face_cute')
   ) {
     hints.push(
-      '実写×「学生」や「かわいい系（童顔）」は安全フィルタに誤検知される場合があります。ブロックされる場合は20代以上を明記するかイラスト調をお試しください。'
+      '実写×「学生」や「かわいい系」は安全フィルタに誤検知される場合があります。ブロックされる場合は20代以上を明記するかイラスト調をお試しください。'
     );
   }
 
@@ -64,19 +145,6 @@ export function buildCharacterPrompt(state: CharacterState): BuiltPromptResult {
     hints.push(
       'キャラクター識別名に実在の著名人・特定個人の名前を入れると安全フィルタでブロックされます。架空の名前を使用してください。'
     );
-  }
-  if (state.turnaroundSheet) {
-    lines.push(
-      `${styleObj?.promptPhrase ?? '人物'}の三面図（左から正面・斜め45度・横90度の3視点を同一スケール・同一の立ち姿勢で横一列に並べたキャラクターリファレンスシート）を作成してください。`
-    );
-    if (state.framingId !== 'frame_full') {
-      hints.push('三面図モードでは構図を「全身」にすると頭から足元まで揃いやすくなります。');
-    }
-    if (state.aspectRatio === '9:16' || state.aspectRatio === '3:4') {
-      hints.push('三面図モードでは3視点を横並びにするため、比率は「16:9」または「4:3」が推奨されます。');
-    }
-  } else {
-    lines.push(`${styleObj?.promptPhrase ?? '人物画像'}を作成してください。`);
   }
 
   // 2. 人物の基本属性
@@ -89,7 +157,7 @@ export function buildCharacterPrompt(state: CharacterState): BuiltPromptResult {
   if (state.role !== '指定なし') identityParts.push(`役割は${state.role}`);
   if (state.build !== '指定なし') identityParts.push(`体格は${state.build}`);
   if (state.vibe !== '指定なし') identityParts.push(`全体の印象は${state.vibe}`);
-  if (state.soloOnly && !state.turnaroundSheet) {
+  if (state.soloOnly && !state.turnaroundSheet && !state.expressionSheet) {
     identityParts.push('1人のみ（他の人物は含めない）');
   }
 
@@ -116,9 +184,11 @@ export function buildCharacterPrompt(state: CharacterState): BuiltPromptResult {
   const uniqueTraits = norm(state.uniqueTraits);
   if (uniqueTraits) appearanceParts.push(`特徴・装飾として${uniqueTraits}`);
 
-  const expression = pick(CHAR_EXPRESSIONS, state.expressionId);
+  if (!state.expressionSheet) {
+    const expression = pick(CHAR_EXPRESSIONS, state.expressionId);
+    if (expression) appearanceParts.push(`表情は${expression}`);
+  }
   const gaze = pick(CHAR_GAZES, state.gazeId);
-  if (expression) appearanceParts.push(`表情は${expression}`);
   if (gaze) appearanceParts.push(gaze);
 
   if (appearanceParts.length > 0) {

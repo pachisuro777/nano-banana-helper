@@ -22,6 +22,7 @@ import {
   PRO_CAMERA_BODIES,
   PRO_FILM_STOCKS,
 } from '../../data/characterOptions';
+import { CHARACTER_SAMPLE_TEMPLATES } from '../../data/characterSamples';
 import type { CharacterOption, CharacterState } from '../../types/character';
 import type { AspectRatio } from '../../types/prompt';
 
@@ -77,8 +78,13 @@ export const INITIAL_CHARACTER_STATE: CharacterState = {
   backgroundMode: 'custom',
   backgroundText: '',
   turnaroundSheet: false,
+  expressionSheet: false,
   naturalSkinPhoto: true,
   extraNotes: '',
+  sameCharacterMode: false,
+  sceneLocation: '',
+  sceneAction: '',
+  sceneOutfit: '',
   characterName: '',
   cameraBodyId: null,
   filmStockId: null,
@@ -134,16 +140,33 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
     update(key, `${current}、${phrase}`);
   };
 
+  // 三面図モード切替（表情差分シートとは排他、オン時は全身・16:9へ自動調整）
   const handleTurnaroundToggle = (checked: boolean) => {
     if (checked) {
       onChange({
         ...value,
         turnaroundSheet: true,
+        expressionSheet: false,
         framingId: 'frame_full',
         aspectRatio: '16:9',
       });
     } else {
       update('turnaroundSheet', false);
+    }
+  };
+
+  // 表情差分シート切替（三面図とは排他、オン時はバストアップ・1:1へ自動調整）
+  const handleExpressionSheetToggle = (checked: boolean) => {
+    if (checked) {
+      onChange({
+        ...value,
+        expressionSheet: true,
+        turnaroundSheet: false,
+        framingId: 'frame_bust',
+        aspectRatio: '1:1',
+      });
+    } else {
+      update('expressionSheet', false);
     }
   };
 
@@ -190,6 +213,33 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
 
   return (
     <>
+      {/* 0. 人物タブ用 ワンクリックお試しサンプル */}
+      <div className="sample-bar">
+        <div className="sample-bar-header">
+          <span className="sample-bar-title">
+            人物お試しサンプル（ワンクリック入力）
+          </span>
+          <span className="sample-bar-sub">
+            定番の構成を自動入力します
+          </span>
+        </div>
+        <div className="sample-chip-row">
+          {CHARACTER_SAMPLE_TEMPLATES.map((sample) => (
+            <button
+              key={sample.id}
+              type="button"
+              className="sample-chip"
+              onClick={() =>
+                onChange({ ...INITIAL_CHARACTER_STATE, ...sample.state })
+              }
+            >
+              <span className="sample-chip-badge">{sample.badge}</span>
+              <span>{sample.label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* モード切替バー（かんたん / プロ詳細） */}
       <div className="pro-mode-bar">
         <div className="pro-mode-info">
@@ -229,6 +279,32 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
         </div>
       </div>
 
+      {/* 生成モード切替（新規キャラ作成 / 同一キャラ・別シーン展開） */}
+      <div className="card-section">
+        <h2>作成モードの選択</h2>
+        <div className="preset-subtab-row">
+          <button
+            type="button"
+            className={`choice-chip ${!value.sameCharacterMode ? 'selected' : ''}`}
+            onClick={() => update('sameCharacterMode', false)}
+          >
+            新しく人物・キャラを作る
+          </button>
+          <button
+            type="button"
+            className={`choice-chip ${value.sameCharacterMode ? 'selected' : ''}`}
+            onClick={() => update('sameCharacterMode', true)}
+          >
+            同一キャラ・別シーン展開（参照画像添付用）
+          </button>
+        </div>
+        {value.sameCharacterMode && (
+          <p className="section-note">
+            すでに生成したキャラクター画像をGeminiに添付し、顔立ち・髪型を維持したまま場所や行動・服装だけを変える専用プロンプトを作成します。
+          </p>
+        )}
+      </div>
+
       {/* 1. 出力タイプ */}
       <div className="card-section">
         <h2>1. 人物の出力タイプ</h2>
@@ -249,135 +325,176 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
         </div>
       </div>
 
-      {/* 2. 基本属性（拡充版） */}
-      <div className="card-section">
-        <h2>2. 基本属性・人数</h2>
-        <div className="two-col-fields">
+      {value.sameCharacterMode ? (
+        /* 同一キャラ・別シーン展開用フォーム */
+        <div className="card-section">
+          <h2>2. 別シーンの内容（変更したい要素）</h2>
           <div className="field-group">
-            <label htmlFor="char-gender">性別</label>
-            <select
-              id="char-gender"
-              value={value.gender}
-              onChange={(e) => update('gender', e.target.value)}
-            >
-              {CHAR_GENDER_OPTIONS.map((g) => (
-                <option key={g} value={g}>
-                  {g}
-                </option>
-              ))}
-            </select>
+            <label htmlFor="scene-location">新しい場所・背景</label>
+            <input
+              id="scene-location"
+              type="text"
+              placeholder="例：夕暮れの海辺、雨上がりの商店街、雪の降る駅前"
+              value={value.sceneLocation}
+              onChange={(e) => update('sceneLocation', e.target.value)}
+            />
           </div>
 
           <div className="field-group">
-            <label htmlFor="char-age">年代</label>
-            <select
-              id="char-age"
-              value={value.ageGroup}
-              onChange={(e) => update('ageGroup', e.target.value)}
-            >
-              {CHAR_AGE_OPTIONS.map((age) => (
-                <option key={age} value={age}>
-                  {age}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <div className="two-col-fields">
-          <div className="field-group">
-            <label htmlFor="char-ethnicity">ルーツ・種族</label>
-            <select
-              id="char-ethnicity"
-              value={value.ethnicityOrSpecies}
-              onChange={(e) => update('ethnicityOrSpecies', e.target.value)}
-            >
-              {CHAR_ETHNICITY_OPTIONS.map((eth) => (
-                <option key={eth} value={eth}>
-                  {eth}
-                </option>
-              ))}
-            </select>
+            <label htmlFor="scene-action">新しい行動・シチュエーション</label>
+            <input
+              id="scene-action"
+              type="text"
+              placeholder="例：ベンチに座ってコーヒーを飲んでいる、傘を差して振り返る"
+              value={value.sceneAction}
+              onChange={(e) => update('sceneAction', e.target.value)}
+            />
           </div>
 
           <div className="field-group">
-            <label htmlFor="char-role">職業・役割</label>
-            <select
-              id="char-role"
-              value={value.role}
-              onChange={(e) => update('role', e.target.value)}
-            >
-              {CHAR_ROLE_OPTIONS.map((r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
-              ))}
-            </select>
+            <label htmlFor="scene-outfit">新しい服装（空欄なら参照画像の服装を維持）</label>
+            <input
+              id="scene-outfit"
+              type="text"
+              placeholder="例：ベージュのトレンチコートとマフラーに着替える"
+              value={value.sceneOutfit}
+              onChange={(e) => update('sceneOutfit', e.target.value)}
+            />
           </div>
         </div>
+      ) : (
+        /* 通常モード：基本属性（拡充版） */
+        <div className="card-section">
+          <h2>2. 基本属性・人数</h2>
+          <div className="two-col-fields">
+            <div className="field-group">
+              <label htmlFor="char-gender">性別</label>
+              <select
+                id="char-gender"
+                value={value.gender}
+                onChange={(e) => update('gender', e.target.value)}
+              >
+                {CHAR_GENDER_OPTIONS.map((g) => (
+                  <option key={g} value={g}>
+                    {g}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-        <div className="two-col-fields">
-          <div className="field-group">
-            <label htmlFor="char-vibe">全体の雰囲気・印象</label>
-            <select
-              id="char-vibe"
-              value={value.vibe}
-              onChange={(e) => update('vibe', e.target.value)}
-            >
-              {CHAR_VIBE_OPTIONS.map((v) => (
-                <option key={v} value={v}>
-                  {v}
-                </option>
-              ))}
-            </select>
+            <div className="field-group">
+              <label htmlFor="char-age">年代</label>
+              <select
+                id="char-age"
+                value={value.ageGroup}
+                onChange={(e) => update('ageGroup', e.target.value)}
+              >
+                {CHAR_AGE_OPTIONS.map((age) => (
+                  <option key={age} value={age}>
+                    {age}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
-          <div className="field-group">
-            <label htmlFor="char-build">体格・身長感</label>
-            <select
-              id="char-build"
-              value={value.build}
-              onChange={(e) => update('build', e.target.value)}
-            >
-              {CHAR_BUILD_OPTIONS.map((b) => (
-                <option key={b} value={b}>
-                  {b}
-                </option>
-              ))}
-            </select>
+          <div className="two-col-fields">
+            <div className="field-group">
+              <label htmlFor="char-ethnicity">ルーツ・種族</label>
+              <select
+                id="char-ethnicity"
+                value={value.ethnicityOrSpecies}
+                onChange={(e) => update('ethnicityOrSpecies', e.target.value)}
+              >
+                {CHAR_ETHNICITY_OPTIONS.map((eth) => (
+                  <option key={eth} value={eth}>
+                    {eth}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="field-group">
+              <label htmlFor="char-role">職業・役割</label>
+              <select
+                id="char-role"
+                value={value.role}
+                onChange={(e) => update('role', e.target.value)}
+              >
+                {CHAR_ROLE_OPTIONS.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
+
+          <div className="two-col-fields">
+            <div className="field-group">
+              <label htmlFor="char-vibe">全体の雰囲気・印象</label>
+              <select
+                id="char-vibe"
+                value={value.vibe}
+                onChange={(e) => update('vibe', e.target.value)}
+              >
+                {CHAR_VIBE_OPTIONS.map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="field-group">
+              <label htmlFor="char-build">体格・身長感</label>
+              <select
+                id="char-build"
+                value={value.build}
+                onChange={(e) => update('build', e.target.value)}
+              >
+                {CHAR_BUILD_OPTIONS.map((b) => (
+                  <option key={b} value={b}>
+                    {b}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {renderChipGroup(
+            '顔立ち・容姿タイプ（再クリックで解除）',
+            CHAR_FACE_TYPES,
+            value.faceTypeId,
+            'faceTypeId'
+          )}
+
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={value.soloOnly}
+              onChange={(e) => update('soloOnly', e.target.checked)}
+            />
+            <span>1人のみ描写する（背景への他人物混入を防ぐ）</span>
+          </label>
         </div>
-
-        {renderChipGroup(
-          '顔立ち・容姿タイプ（再クリックで解除）',
-          CHAR_FACE_TYPES,
-          value.faceTypeId,
-          'faceTypeId'
-        )}
-
-        <label className="checkbox-row">
-          <input
-            type="checkbox"
-            checked={value.soloOnly}
-            onChange={(e) => update('soloOnly', e.target.checked)}
-          />
-          <span>1人のみ描写する（背景への他人物混入を防ぐ）</span>
-        </label>
-      </div>
+      )}
 
       {/* 3. 表情・視線・構図・ポーズ */}
       <div className="card-section">
         <h2>3. 表情・構図・ポーズ（再クリックで解除）</h2>
-        {renderChipGroup('表情', CHAR_EXPRESSIONS, value.expressionId, 'expressionId')}
+        {!value.expressionSheet &&
+          renderChipGroup('表情', CHAR_EXPRESSIONS, value.expressionId, 'expressionId')}
         {renderChipGroup('視線', CHAR_GAZES, value.gazeId, 'gazeId')}
         {renderChipGroup('構図（切り抜き範囲）', CHAR_FRAMINGS, value.framingId, 'framingId')}
         {renderChipGroup('ポーズ', CHAR_POSES, value.poseId, 'poseId')}
-        {renderChipGroup(
-          '服装のベース',
-          CHAR_OUTFIT_CATEGORIES,
-          value.outfitCategoryId,
-          'outfitCategoryId'
-        )}
+        {!value.sameCharacterMode &&
+          renderChipGroup(
+            '服装のベース',
+            CHAR_OUTFIT_CATEGORIES,
+            value.outfitCategoryId,
+            'outfitCategoryId'
+          )}
 
         <div className="field-group">
           <label>画像の比率</label>
@@ -398,105 +515,108 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
         </div>
       </div>
 
-      {/* 4. 詳細調整：顔・髪・特徴 */}
-      <details className="accordion-section">
-        <summary className="accordion-summary">
-          詳細調整①：顔・髪・肌質・固有の特徴（プリセット＋任意）
-        </summary>
-        <div className="accordion-body">
-          <div className="field-group">
-            <label htmlFor="char-hair-style">髪型</label>
-            {renderQuickPresets('hairStyle')}
-            <input
-              id="char-hair-style"
-              type="text"
-              placeholder="候補を選ぶか自由に入力（例：肩までのボブ）"
-              value={value.hairStyle}
-              onChange={(e) => update('hairStyle', e.target.value)}
-            />
-          </div>
+      {/* 4〜5. 顔・髪・服装の詳細調整（新規作成モード時のみ表示） */}
+      {!value.sameCharacterMode && (
+        <>
+          <details className="accordion-section">
+            <summary className="accordion-summary">
+              詳細調整①：顔・髪・肌質・固有の特徴（プリセット＋任意）
+            </summary>
+            <div className="accordion-body">
+              <div className="field-group">
+                <label htmlFor="char-hair-style">髪型</label>
+                {renderQuickPresets('hairStyle')}
+                <input
+                  id="char-hair-style"
+                  type="text"
+                  placeholder="候補を選ぶか自由に入力（例：肩までのボブ）"
+                  value={value.hairStyle}
+                  onChange={(e) => update('hairStyle', e.target.value)}
+                />
+              </div>
 
-          <div className="field-group">
-            <label htmlFor="char-hair-color">髪色・質感</label>
-            {renderQuickPresets('hairColor')}
-            <input
-              id="char-hair-color"
-              type="text"
-              placeholder="候補を選ぶか自由に入力（例：ツヤのある黒髪）"
-              value={value.hairColor}
-              onChange={(e) => update('hairColor', e.target.value)}
-            />
-          </div>
+              <div className="field-group">
+                <label htmlFor="char-hair-color">髪色・質感</label>
+                {renderQuickPresets('hairColor')}
+                <input
+                  id="char-hair-color"
+                  type="text"
+                  placeholder="候補を選ぶか自由に入力（例：ツヤのある黒髪）"
+                  value={value.hairColor}
+                  onChange={(e) => update('hairColor', e.target.value)}
+                />
+              </div>
 
-          <div className="field-group">
-            <label htmlFor="char-eyes">目・瞳の特徴</label>
-            {renderQuickPresets('eyeDetail')}
-            <input
-              id="char-eyes"
-              type="text"
-              placeholder="候補を選ぶか自由に入力（例：落ち着いた茶色の瞳）"
-              value={value.eyeDetail}
-              onChange={(e) => update('eyeDetail', e.target.value)}
-            />
-          </div>
+              <div className="field-group">
+                <label htmlFor="char-eyes">目・瞳の特徴</label>
+                {renderQuickPresets('eyeDetail')}
+                <input
+                  id="char-eyes"
+                  type="text"
+                  placeholder="候補を選ぶか自由に入力（例：落ち着いた茶色の瞳）"
+                  value={value.eyeDetail}
+                  onChange={(e) => update('eyeDetail', e.target.value)}
+                />
+              </div>
 
-          <div className="field-group">
-            <label htmlFor="char-skin-body">肌質・細かな体型メモ</label>
-            {renderQuickPresets('skinAndBody')}
-            <input
-              id="char-skin-body"
-              type="text"
-              placeholder="候補を選ぶか自由に入力（例：健康的な自然な肌色）"
-              value={value.skinAndBody}
-              onChange={(e) => update('skinAndBody', e.target.value)}
-            />
-          </div>
+              <div className="field-group">
+                <label htmlFor="char-skin-body">肌質・細かな体型メモ</label>
+                {renderQuickPresets('skinAndBody')}
+                <input
+                  id="char-skin-body"
+                  type="text"
+                  placeholder="候補を選ぶか自由に入力（例：健康的な自然な肌色）"
+                  value={value.skinAndBody}
+                  onChange={(e) => update('skinAndBody', e.target.value)}
+                />
+              </div>
 
-          <div className="field-group">
-            <label htmlFor="char-traits">固有の特徴・アクセサリー</label>
-            {renderQuickPresets('uniqueTraits')}
-            <input
-              id="char-traits"
-              type="text"
-              placeholder="候補を選ぶか自由に入力（例：細い金縁の丸眼鏡）"
-              value={value.uniqueTraits}
-              onChange={(e) => update('uniqueTraits', e.target.value)}
-            />
-          </div>
-        </div>
-      </details>
+              <div className="field-group">
+                <label htmlFor="char-traits">固有の特徴・アクセサリー</label>
+                {renderQuickPresets('uniqueTraits')}
+                <input
+                  id="char-traits"
+                  type="text"
+                  placeholder="候補を選ぶか自由に入力（例：細い金縁の丸眼鏡）"
+                  value={value.uniqueTraits}
+                  onChange={(e) => update('uniqueTraits', e.target.value)}
+                />
+              </div>
+            </div>
+          </details>
 
-      {/* 5. 詳細調整：服装・持ち物 */}
-      <details className="accordion-section">
-        <summary className="accordion-summary">
-          詳細調整②：服装のディテール・持ち物（プリセット＋任意）
-        </summary>
-        <div className="accordion-body">
-          <div className="field-group">
-            <label htmlFor="char-outfit-detail">具体的な服装・色・素材</label>
-            {renderQuickPresets('outfitDetail')}
-            <textarea
-              id="char-outfit-detail"
-              rows={2}
-              placeholder="候補を選ぶか自由に入力（例：ネイビーのジャケットに白Tシャツ）"
-              value={value.outfitDetail}
-              onChange={(e) => update('outfitDetail', e.target.value)}
-            />
-          </div>
+          <details className="accordion-section">
+            <summary className="accordion-summary">
+              詳細調整②：服装のディテール・持ち物（プリセット＋任意）
+            </summary>
+            <div className="accordion-body">
+              <div className="field-group">
+                <label htmlFor="char-outfit-detail">具体的な服装・色・素材</label>
+                {renderQuickPresets('outfitDetail')}
+                <textarea
+                  id="char-outfit-detail"
+                  rows={2}
+                  placeholder="候補を選ぶか自由に入力（例：ネイビーのジャケットに白Tシャツ）"
+                  value={value.outfitDetail}
+                  onChange={(e) => update('outfitDetail', e.target.value)}
+                />
+              </div>
 
-          <div className="field-group">
-            <label htmlFor="char-accessories">手に持つ小物・バッグ等</label>
-            {renderQuickPresets('accessories')}
-            <input
-              id="char-accessories"
-              type="text"
-              placeholder="候補を選ぶか自由に入力（例：革製のトートバッグ）"
-              value={value.accessories}
-              onChange={(e) => update('accessories', e.target.value)}
-            />
-          </div>
-        </div>
-      </details>
+              <div className="field-group">
+                <label htmlFor="char-accessories">手に持つ小物・バッグ等</label>
+                {renderQuickPresets('accessories')}
+                <input
+                  id="char-accessories"
+                  type="text"
+                  placeholder="候補を選ぶか自由に入力（例：革製のトートバッグ）"
+                  value={value.accessories}
+                  onChange={(e) => update('accessories', e.target.value)}
+                />
+              </div>
+            </div>
+          </details>
+        </>
+      )}
 
       {/* 6. 詳細調整：カメラ・レンズ・光・色調 */}
       <details className="accordion-section">
@@ -515,7 +635,7 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
             'colorToneId'
           )}
 
-          {value.styleType === 'photo' && (
+          {value.styleType === 'photo' && !value.sameCharacterMode && (
             <label className="checkbox-row">
               <input
                 type="checkbox"
@@ -531,68 +651,85 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
       {/* 7. 詳細調整：背景・特殊出力・補足 */}
       <details className="accordion-section">
         <summary className="accordion-summary">
-          詳細調整④：背景・三面図・追加のこだわり（プリセット＋任意）
+          詳細調整④：背景・シート出力・追加のこだわり（プリセット＋任意）
         </summary>
         <div className="accordion-body">
-          <div className="field-group">
-            <label>背景モード</label>
-            <div className="chip-grid">
-              <button
-                type="button"
-                className={`choice-chip ${
-                  value.backgroundMode === 'custom' ? 'selected' : ''
-                }`}
-                onClick={() => update('backgroundMode', 'custom')}
-              >
-                場所を指定する
-              </button>
-              <button
-                type="button"
-                className={`choice-chip ${
-                  value.backgroundMode === 'plain_white' ? 'selected' : ''
-                }`}
-                onClick={() => update('backgroundMode', 'plain_white')}
-              >
-                無地の白背景
-              </button>
-              <button
-                type="button"
-                className={`choice-chip ${
-                  value.backgroundMode === 'transparent_cutout' ? 'selected' : ''
-                }`}
-                onClick={() => update('backgroundMode', 'transparent_cutout')}
-              >
-                透過切り抜き向け（影なし）
-              </button>
-            </div>
-          </div>
+          {!value.sameCharacterMode && (
+            <>
+              <div className="field-group">
+                <label>背景モード</label>
+                <div className="chip-grid">
+                  <button
+                    type="button"
+                    className={`choice-chip ${
+                      value.backgroundMode === 'custom' ? 'selected' : ''
+                    }`}
+                    onClick={() => update('backgroundMode', 'custom')}
+                  >
+                    場所を指定する
+                  </button>
+                  <button
+                    type="button"
+                    className={`choice-chip ${
+                      value.backgroundMode === 'plain_white' ? 'selected' : ''
+                    }`}
+                    onClick={() => update('backgroundMode', 'plain_white')}
+                  >
+                    無地の白背景
+                  </button>
+                  <button
+                    type="button"
+                    className={`choice-chip ${
+                      value.backgroundMode === 'transparent_cutout' ? 'selected' : ''
+                    }`}
+                    onClick={() => update('backgroundMode', 'transparent_cutout')}
+                  >
+                    透過切り抜き向け（影なし）
+                  </button>
+                </div>
+              </div>
 
-          {value.backgroundMode === 'custom' && (
-            <div className="field-group">
-              <label htmlFor="char-bg-text">背景・場所の描写</label>
-              {renderQuickPresets('backgroundText')}
-              <input
-                id="char-bg-text"
-                type="text"
-                placeholder="候補を選ぶか自由に入力（例：静かなカフェの窓際）"
-                value={value.backgroundText}
-                onChange={(e) => update('backgroundText', e.target.value)}
-              />
-            </div>
+              {value.backgroundMode === 'custom' && (
+                <div className="field-group">
+                  <label htmlFor="char-bg-text">背景・場所の描写</label>
+                  {renderQuickPresets('backgroundText')}
+                  <input
+                    id="char-bg-text"
+                    type="text"
+                    placeholder="候補を選ぶか自由に入力（例：静かなカフェの窓際）"
+                    value={value.backgroundText}
+                    onChange={(e) => update('backgroundText', e.target.value)}
+                  />
+                </div>
+              )}
+
+              <div className="field-group">
+                <label className="checkbox-row">
+                  <input
+                    type="checkbox"
+                    checked={value.turnaroundSheet}
+                    onChange={(e) => handleTurnaroundToggle(e.target.checked)}
+                  />
+                  <span>
+                    三面図モード（オンにすると構図＝全身・比率＝16:9へ自動調整）
+                  </span>
+                </label>
+              </div>
+
+              <div className="field-group">
+                <label className="checkbox-row">
+                  <input
+                    type="checkbox"
+                    checked={value.expressionSheet}
+                    onChange={(e) => handleExpressionSheetToggle(e.target.checked)}
+                  />
+                  <span>
+                    表情差分シート：喜怒哀楽4表情（オンにすると構図＝バストアップ・比率＝1:1へ自動調整）
+                  </span>
+                </label>
+              </div>
+            </>
           )}
-
-          <div className="field-group">
-            <label className="checkbox-row">
-              <input
-                type="checkbox"
-                checked={value.turnaroundSheet}
-                onChange={(e) => handleTurnaroundToggle(e.target.checked)}
-              />
-              <span>
-                三面図モード（オンにすると構図＝全身・比率＝16:9へ自動調整）
-              </span>
-            </label>
-          </div>
 
           <div className="field-group">
             <label htmlFor="char-extra">その他のこだわり</label>
@@ -631,29 +768,33 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
             'filmStockId'
           )}
 
-          <div className="field-group">
-            <label htmlFor="char-texture">質感ディテール（肌・布地・髪の精密指定）</label>
-            {renderQuickPresets('textureFidelity')}
-            <input
-              id="char-texture"
-              type="text"
-              placeholder="候補を選ぶか自由に入力（例：自然な肌のキメと毛穴の質感）"
-              value={value.textureFidelity}
-              onChange={(e) => update('textureFidelity', e.target.value)}
-            />
-          </div>
+          {!value.sameCharacterMode && (
+            <>
+              <div className="field-group">
+                <label htmlFor="char-texture">質感ディテール（肌・布地・髪の精密指定）</label>
+                {renderQuickPresets('textureFidelity')}
+                <input
+                  id="char-texture"
+                  type="text"
+                  placeholder="候補を選ぶか自由に入力（例：自然な肌のキメと毛穴の質感）"
+                  value={value.textureFidelity}
+                  onChange={(e) => update('textureFidelity', e.target.value)}
+                />
+              </div>
 
-          <div className="field-group">
-            <label htmlFor="char-avoid">ターゲット回避指定（避けたいアーティファクト）</label>
-            {renderQuickPresets('targetedAvoid')}
-            <input
-              id="char-avoid"
-              type="text"
-              placeholder="候補を選ぶか自由に入力（例：過度な美肌加工やプラスチック肌）"
-              value={value.targetedAvoid}
-              onChange={(e) => update('targetedAvoid', e.target.value)}
-            />
-          </div>
+              <div className="field-group">
+                <label htmlFor="char-avoid">ターゲット回避指定（避けたいアーティファクト）</label>
+                {renderQuickPresets('targetedAvoid')}
+                <input
+                  id="char-avoid"
+                  type="text"
+                  placeholder="候補を選ぶか自由に入力（例：過度な美肌加工やプラスチック肌）"
+                  value={value.targetedAvoid}
+                  onChange={(e) => update('targetedAvoid', e.target.value)}
+                />
+              </div>
+            </>
+          )}
         </div>
       )}
     </>
