@@ -1,11 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import './App.css';
 import { PURPOSE_PRESETS } from './data/purposes';
 import { VISUAL_CATEGORY_LABELS, VISUAL_OPTIONS } from './data/visualOptions';
+import { PresetManager } from './features/presets/PresetManager';
 import type {
   AspectRatio,
   BuilderState,
   DiffEditState,
+  SavedPreset,
   VisualCategory,
 } from './types/prompt';
 import {
@@ -16,8 +18,9 @@ import {
   buildDiffEditPrompt,
   buildGenerationPrompt,
 } from './utils/promptBuilder';
+import { loadPresets, savePresets } from './utils/storage';
 
-type Mode = 'create' | 'edit';
+type Mode = 'create' | 'edit' | 'presets';
 
 const ASPECT_RATIOS: readonly AspectRatio[] = ['1:1', '16:9', '9:16', '4:3', '3:4'];
 const VISUAL_CATEGORIES: readonly VisualCategory[] = [
@@ -51,30 +54,36 @@ function App() {
   const [mode, setMode] = useState<Mode>('create');
   const [builder, setBuilder] = useState<BuilderState>(INITIAL_BUILDER_STATE);
   const [editState, setEditState] = useState<DiffEditState>(INITIAL_EDIT_STATE);
+  const [presets, setPresets] = useState<SavedPreset[]>(() => loadPresets());
   const [copied, setCopied] = useState(false);
 
+  useEffect(() => {
+    savePresets(presets);
+  }, [presets]);
+
+  // presetsタブ表示中も、新規作成ビルダー側の現在のプロンプトをプレビュー表示する
   const result = useMemo(() => {
-    if (mode === 'create') {
-      return buildGenerationPrompt(builder, PURPOSE_PRESETS, VISUAL_OPTIONS);
+    if (mode === 'edit') {
+      return buildDiffEditPrompt(editState);
     }
-    return buildDiffEditPrompt(editState);
+    return buildGenerationPrompt(builder, PURPOSE_PRESETS, VISUAL_OPTIONS);
   }, [mode, builder, editState]);
 
   const negativeWarnings = useMemo(() => {
-    if (mode === 'create') {
+    if (mode === 'edit') {
       return checkNegativePhrases([
-        { key: 'subject', label: '誰が／何が', value: builder.subject },
-        { key: 'location', label: 'どこで', value: builder.location },
-        { key: 'action', label: '何をしているか', value: builder.action },
-        { key: 'extraNotes', label: 'その他のこだわり', value: builder.extraNotes },
+        {
+          key: 'changeElements',
+          label: '変更・追加したい要素',
+          value: editState.changeElements,
+        },
       ]);
     }
     return checkNegativePhrases([
-      {
-        key: 'changeElements',
-        label: '変更・追加したい要素',
-        value: editState.changeElements,
-      },
+      { key: 'subject', label: '誰が／何が', value: builder.subject },
+      { key: 'location', label: 'どこで', value: builder.location },
+      { key: 'action', label: '何をしているか', value: builder.action },
+      { key: 'extraNotes', label: 'その他のこだわり', value: builder.extraNotes },
     ]);
   }, [mode, builder, editState]);
 
@@ -121,24 +130,48 @@ function App() {
     if (!warning.replaceWith) return;
     const replacement = warning.replaceWith;
 
-    if (mode === 'create') {
-      const key = warning.fieldKey as keyof Pick<
-        BuilderState,
-        'subject' | 'location' | 'action' | 'extraNotes'
-      >;
-      setBuilder((prev) => ({
-        ...prev,
-        [key]: prev[key].replace(warning.matchedText, replacement),
-      }));
-    } else if (warning.fieldKey === 'changeElements') {
-      setEditState((prev) => ({
-        ...prev,
-        changeElements: prev.changeElements.replace(
-          warning.matchedText,
-          replacement
-        ),
-      }));
+    if (mode === 'edit') {
+      if (warning.fieldKey === 'changeElements') {
+        setEditState((prev) => ({
+          ...prev,
+          changeElements: prev.changeElements.replace(
+            warning.matchedText,
+            replacement
+          ),
+        }));
+      }
+      return;
     }
+
+    const key = warning.fieldKey as keyof Pick<
+      BuilderState,
+      'subject' | 'location' | 'action' | 'extraNotes'
+    >;
+    setBuilder((prev) => ({
+      ...prev,
+      [key]: prev[key].replace(warning.matchedText, replacement),
+    }));
+  };
+
+  const handleSavePreset = (preset: SavedPreset) => {
+    setPresets((prev) => [preset, ...prev]);
+  };
+
+  const handleLoadPreset = (state: BuilderState) => {
+    setBuilder({ ...state });
+    setMode('create');
+  };
+
+  const handleDeletePreset = (id: string) => {
+    setPresets((prev) => prev.filter((p) => p.id !== id));
+  };
+
+  const handleImportPresets = (imported: SavedPreset[]) => {
+    setPresets((prev) => {
+      const existingIds = new Set(prev.map((p) => p.id));
+      const uniqueNew = imported.filter((p) => !existingIds.has(p.id));
+      return [...uniqueNew, ...prev];
+    });
   };
 
   const handleCopy = async () => {
@@ -148,7 +181,6 @@ function App() {
       await navigator.clipboard.writeText(result.prompt);
       setCopied(true);
     } catch {
-      // HTTPS外や一部ブラウザ向けフォールバック
       const textarea = document.createElement('textarea');
       textarea.value = result.prompt;
       textarea.style.position = 'fixed';
@@ -164,10 +196,10 @@ function App() {
   };
 
   const handleReset = () => {
-    if (mode === 'create') {
-      setBuilder(INITIAL_BUILDER_STATE);
-    } else {
+    if (mode === 'edit') {
       setEditState(INITIAL_EDIT_STATE);
+    } else {
+      setBuilder(INITIAL_BUILDER_STATE);
     }
     setCopied(false);
   };
@@ -195,6 +227,13 @@ function App() {
           onClick={() => setMode('edit')}
         >
           2回目以降の修正（差分編集）
+        </button>
+        <button
+          type="button"
+          className={`tab-button ${mode === 'presets' ? 'active' : ''}`}
+          onClick={() => setMode('presets')}
+        >
+          マイプリセット ({presets.length})
         </button>
       </nav>
 
@@ -353,7 +392,7 @@ function App() {
                 </div>
               </div>
             </>
-          ) : (
+          ) : mode === 'edit' ? (
             /* 差分編集モード */
             <div className="card-section">
               <h2>生成済み画像の修正指示を作る</h2>
@@ -409,6 +448,16 @@ function App() {
                 </span>
               </label>
             </div>
+          ) : (
+            /* マイプリセット管理モード */
+            <PresetManager
+              presets={presets}
+              currentBuilder={builder}
+              onSavePreset={handleSavePreset}
+              onLoadPreset={handleLoadPreset}
+              onDeletePreset={handleDeletePreset}
+              onImportPresets={handleImportPresets}
+            />
           )}
         </section>
 
