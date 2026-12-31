@@ -1,3 +1,4 @@
+import { SAMPLE_TEMPLATES } from './data/samples';
 import { useEffect, useMemo, useState } from 'react';
 import './App.css';
 import { PURPOSE_PRESETS } from './data/purposes';
@@ -241,6 +242,29 @@ function App() {
         <section className="form-column">
           {mode === 'create' ? (
             <>
+              {/* 0. ワンクリックお試しサンプル */}
+              <div className="sample-bar">
+                <div className="sample-bar-header">
+                  <span className="sample-bar-title">まずはお試し（サンプル入力）</span>
+                  <span className="sample-bar-sub">クリックでフォームに自動入力されます</span>
+                </div>
+                <div className="sample-chip-row">
+                  {SAMPLE_TEMPLATES.map((sample) => (
+                    <button
+                      key={sample.id}
+                      type="button"
+                      className="sample-chip"
+                      onClick={() => {
+                        setBuilder({ ...sample.state });
+                        setCopied(false);
+                      }}
+                    >
+                      <span className="sample-chip-badge">{sample.badge}</span>
+                      <span>{sample.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
               {/* 1. 用途選択 */}
               <div className="card-section">
                 <h2>1. 何に使う画像ですか？</h2>
