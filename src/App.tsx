@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ChangeEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import './App.css';
 import { ApiSettingsModal } from './components/ApiSettingsModal';
 import { HelpModal } from './components/HelpModal';
@@ -291,6 +291,16 @@ function App() {
   );
   const [manualPrompt, setManualPrompt] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     savePresets(presets);
@@ -633,7 +643,13 @@ function App() {
 
     setCopyHistory((prev) => pushCopyHistory(prev, modeLabel, displayPrompt));
 
-    window.setTimeout(() => setCopied(false), 2000);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopied(false);
+      copyTimerRef.current = null;
+    }, 2000);
   };
 
   const handleGenerateWithApi = async () => {
@@ -701,6 +717,8 @@ function App() {
   };
 
   const handleReset = () => {
+    if (mode === 'presets') return;
+
     if (mode === 'character') {
       setCharacter(INITIAL_CHARACTER_STATE);
     } else if (mode === 'edit') {
@@ -712,6 +730,9 @@ function App() {
     } else {
       setBuilder(INITIAL_BUILDER_STATE);
     }
+    setAttachedImages([]);
+    setImageUploadError(null);
+    setGeneratedImage(null);
     setManualPrompt(null);
     setCopied(false);
     setApiError(null);
@@ -1369,13 +1390,15 @@ function App() {
                     フォームに戻す
                   </button>
                 )}
-                <button
-                  type="button"
-                  className="reset-button"
-                  onClick={handleReset}
-                >
-                  リセット
-                </button>
+                {mode !== 'presets' && (
+                  <button
+                    type="button"
+                    className="reset-button"
+                    onClick={handleReset}
+                  >
+                    リセット
+                  </button>
+                )}
               </div>
             </div>
 

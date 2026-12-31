@@ -1,14 +1,26 @@
 import type { CharacterState } from '../types/character';
-import type { BuilderState, SavedPreset } from '../types/prompt';
+import type { AspectRatio, BuilderState, SavedPreset } from '../types/prompt';
 
 const STORAGE_KEY = 'nano_banana_helper_presets_v1';
 const CHAR_STORAGE_KEY = 'nano_banana_helper_character_presets_v1';
+
+const VALID_ASPECT_RATIOS = new Set<string>([
+  '1:1',
+  '16:9',
+  '9:16',
+  '4:3',
+  '3:4',
+]);
 
 export interface SavedCharacterPreset {
   id: string;
   name: string;
   createdAt: string;
   state: CharacterState;
+}
+
+function isValidAspectRatio(value: unknown): value is AspectRatio {
+  return typeof value === 'string' && VALID_ASPECT_RATIOS.has(value);
 }
 
 function isValidBuilderState(value: unknown): value is BuilderState {
@@ -19,7 +31,7 @@ function isValidBuilderState(value: unknown): value is BuilderState {
     typeof v.subject === 'string' &&
     typeof v.location === 'string' &&
     typeof v.action === 'string' &&
-    typeof v.aspectRatio === 'string'
+    isValidAspectRatio(v.aspectRatio)
   );
 }
 
@@ -30,7 +42,7 @@ function isValidCharacterState(value: unknown): value is CharacterState {
     typeof v.styleType === 'string' &&
     typeof v.gender === 'string' &&
     typeof v.ageGroup === 'string' &&
-    typeof v.aspectRatio === 'string'
+    isValidAspectRatio(v.aspectRatio)
   );
 }
 

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CharacterState } from '../../types/character';
 import type { BuilderState, SavedPreset } from '../../types/prompt';
 import {
@@ -45,10 +45,25 @@ export function PresetManager({
   const [presetName, setPresetName] = useState('');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const statusTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (statusTimerRef.current !== null) {
+        window.clearTimeout(statusTimerRef.current);
+      }
+    };
+  }, []);
 
   const showStatus = (msg: string) => {
+    if (statusTimerRef.current !== null) {
+      window.clearTimeout(statusTimerRef.current);
+    }
     setStatusMessage(msg);
-    window.setTimeout(() => setStatusMessage(null), 3000);
+    statusTimerRef.current = window.setTimeout(() => {
+      setStatusMessage(null);
+      statusTimerRef.current = null;
+    }, 3000);
   };
 
   const handleSave = () => {
@@ -195,10 +210,7 @@ export function PresetManager({
                     <button
                       type="button"
                       className="preset-load-button"
-                      onClick={() => {
-                        onLoadPreset(preset.state);
-                        showStatus(`「${preset.name}」を読み込みました。`);
-                      }}
+                      onClick={() => onLoadPreset(preset.state)}
                     >
                       呼び出す
                     </button>
@@ -222,10 +234,7 @@ export function PresetManager({
                     <button
                       type="button"
                       className="preset-load-button"
-                      onClick={() => {
-                        onLoadCharacterPreset(preset.state);
-                        showStatus(`「${preset.name}」を読み込みました。`);
-                      }}
+                      onClick={() => onLoadCharacterPreset(preset.state)}
                     >
                       呼び出す
                     </button>

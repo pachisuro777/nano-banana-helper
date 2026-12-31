@@ -1,7 +1,6 @@
 import type { AspectRatio } from '../types/prompt';
 
 export type ImageSizeOption = '1K' | '2K';
-export type ThinkingLevelOption = 'MINIMAL' | 'MEDIUM' | 'HIGH';
 
 export interface ReferenceImageInput {
   mimeType: string;
@@ -14,7 +13,6 @@ export interface GenerateImageParams {
   prompt: string;
   aspectRatio: AspectRatio;
   imageSize?: ImageSizeOption;
-  thinkingLevel?: ThinkingLevelOption;
   referenceImages?: ReferenceImageInput[];
   timeoutMs?: number;
 }
@@ -55,12 +53,18 @@ interface GeminiApiResponse {
   };
 }
 
-const DEFAULT_MODEL = 'gemini-nano-banana-3';
+const DEFAULT_MODEL = 'gemini-nano-banana-2.1';
 const DEFAULT_TIMEOUT_MS = 60_000;
 
+const SAFETY_BLOCK_REASONS = new Set([
+  'SAFETY',
+  'IMAGE_SAFETY',
+  'PROHIBITED_CONTENT',
+  'IMAGE_PROHIBITED_CONTENT',
+]);
+
 /**
- * Gemini 画像生成APIを呼び出す雛形（BYOK・ブラウザ直接実行向け）
- * ※ 実際のエンドポイント仕様・利用可能モデル名は Google AI Studio の最新ドキュメントに合わせて調整してください。
+ * Gemini 画像生成APIを呼び出すクライアント（BYOK・ブラウザ直接実行向け）
  */
 export async function generateImageWithGeminiApi(
   params: GenerateImageParams
@@ -121,12 +125,25 @@ export async function generateImageWithGeminiApi(
       signal: controller.signal,
     });
 
-    const data = (await response.json()) as GeminiApiResponse;
+    const rawText = await response.text();
+    let data: GeminiApiResponse | null = null;
+    if (rawText) {
+      try {
+        data = JSON.parse(rawText) as GeminiApiResponse;
+      } catch {
+        data = null;
+      }
+    }
 
     if (!response.ok) {
       if (response.status === 401 || response.status === 403) {
         throw new Error(
           'APIキーが無効か、アクセス権限（HTTPリファラ制限・課金設定）が不足しています。'
+        );
+      }
+      if (response.status === 404) {
+        throw new Error(
+          `指定されたモデル（${model}）が見つかりません。利用可能なモデルIDを確認してください。`
         );
       }
       if (response.status === 429) {
@@ -135,16 +152,27 @@ export async function generateImageWithGeminiApi(
         );
       }
       throw new Error(
-        data.error?.message ?? `APIリクエストに失敗しました（HTTP ${response.status}）。`
+        data?.error?.message ??
+          `APIリクエストに失敗しました（HTTP ${response.status}）。`
       );
+    }
+
+    if (!data) {
+      throw new Error('APIから有効なJSONレスポンスが返却されませんでした。');
     }
 
     const candidate = data.candidates?.[0];
     const finishReason = candidate?.finishReason;
 
-    if (finishReason === 'SAFETY' || finishReason === 'IMAGE_SAFETY') {
+    if (finishReason && SAFETY_BLOCK_REASONS.has(finishReason)) {
       throw new Error(
         '安全フィルタにより画像生成がブロックされました。年代・容姿・表現を調整してお試しください。'
+      );
+    }
+
+    if (finishReason === 'NO_IMAGE') {
+      throw new Error(
+        'モデルが画像を生成しませんでした。プロンプトの表現を具体的にして再度お試しください。'
       );
     }
 

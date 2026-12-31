@@ -67,6 +67,12 @@ export function buildCharacterPrompt(state: CharacterState): BuiltPromptResult {
       `添付した参照画像の人物${nameNote}と完全に同一の顔立ち・髪型・髪色・雰囲気を維持したまま、新しいシーンの${styleObj?.promptPhrase ?? '画像'}を作成してください。`
     );
 
+    if (charName) {
+      hints.push(
+        'キャラクター識別名に実在の著名人・特定個人の名前を入れると安全フィルタでブロックされます。架空の名前を使用してください。'
+      );
+    }
+
     const loc = norm(state.sceneLocation);
     const act = norm(state.sceneAction);
     const out = norm(state.sceneOutfit);
