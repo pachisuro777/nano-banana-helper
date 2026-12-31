@@ -2,6 +2,13 @@ import type { AspectRatio } from './prompt';
 
 export type CharacterStyleType = 'photo' | 'anime' | '3d' | 'sheet';
 
+export type BustLineType =
+  | 'unspecified'
+  | 'slender'
+  | 'balanced'
+  | 'curvy'
+  | 'glamorous';
+
 export interface CharacterOption {
   id: string;
   label: string;
@@ -18,6 +25,7 @@ export interface CharacterState {
   role: string;               // 職業・役割
   vibe: string;               // 全体の雰囲気・印象
   build: string;              // 体格・身長感
+  bustLine?: BustLineType;    // 体型・バストライン（プロポーション）
   faceTypeId: string | null;  // 顔立ち・容姿タイプ
   soloOnly: boolean;
 

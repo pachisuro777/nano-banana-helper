@@ -14,7 +14,11 @@ import {
   PRO_CAMERA_BODIES,
   PRO_FILM_STOCKS,
 } from '../data/characterOptions';
-import type { CharacterOption, CharacterState } from '../types/character';
+import type {
+  BustLineType,
+  CharacterOption,
+  CharacterState,
+} from '../types/character';
 import type { BuiltPromptResult } from '../types/prompt';
 
 const ASPECT_LABELS: Record<CharacterState['aspectRatio'], string> = {
@@ -24,6 +28,16 @@ const ASPECT_LABELS: Record<CharacterState['aspectRatio'], string> = {
   '4:3': '標準の横長（4:3）',
   '3:4': '標準の縦長（3:4）',
 };
+
+const BUST_LINE_PHRASES: Record<Exclude<BustLineType, 'unspecified'>, string> = {
+  slender: '華奢でスレンダーな上半身のシルエット',
+  balanced: 'バランスの取れた自然なプロポーション',
+  curvy: 'メリハリのある曲線的なシルエット',
+  glamorous: '豊かで立体感のあるグラマラスなプロポーション',
+};
+
+const REVEALING_OUTFIT_PATTERN =
+  /(水着|ビキニ|下着|ランジェリー|胸元|谷間|露出|キャミソール|チューブトップ|シースルー|透け)/;
 
 const norm = (s: string): string | null => {
   const t = s.trim();
@@ -39,6 +53,11 @@ export function buildCharacterPrompt(state: CharacterState): BuiltPromptResult {
   const styleObj = CHAR_STYLE_OPTIONS.find((s) => s.id === state.styleType);
   const lines: string[] = [];
   const hints: string[] = [];
+
+  const bustLine: BustLineType = state.bustLine ?? 'unspecified';
+  const hasBustLine = bustLine !== 'unspecified' && state.gender !== '男性';
+  const isHighVolumeBust =
+    hasBustLine && (bustLine === 'curvy' || bustLine === 'glamorous');
 
   // --- 同一キャラ・別シーン展開モード（参照画像添付前提） ---
   if (state.sameCharacterMode) {
@@ -62,6 +81,16 @@ export function buildCharacterPrompt(state: CharacterState): BuiltPromptResult {
 
     if (!loc && !act && !out) {
       hints.push('新しい場所・行動・服装のいずれかを入力すると、別シーン展開がスムーズになります。');
+    }
+
+    if (
+      state.styleType === 'photo' &&
+      (REVEALING_OUTFIT_PATTERN.test(state.sceneOutfit) ||
+        REVEALING_OUTFIT_PATTERN.test(state.extraNotes))
+    ) {
+      hints.push(
+        '実写の参照画像で露出の高い服装や体型変更を指示すると、安全フィルタでブロックされやすくなります（実在人物の体型変更・親密な描写はポリシー違反となります）。'
+      );
     }
 
     const expression = pick(CHAR_EXPRESSIONS, state.expressionId);
@@ -141,6 +170,27 @@ export function buildCharacterPrompt(state: CharacterState): BuiltPromptResult {
     );
   }
 
+  // バストライン・プロポーション指定に伴う安全フィルタ警告
+  if (isHighVolumeBust && (isUnderTwenty || state.role === '学生')) {
+    hints.push(
+      '【安全フィルタ警告】10代以下・学生とボリューム系の体型指定を組み合わせると、未成年の性的表現として高確率でブロックされます。20代以上へ変更するか体型指定を「指定なし」にしてください。'
+    );
+  } else if (isHighVolumeBust && state.styleType === 'photo') {
+    hints.push(
+      '【安全フィルタ注意】実写調でのグラマラス・曲線的な体型強調は安全フィルタに誤検知される場合があります。ブロックされる場合は「標準・バランス型」またはイラスト調をお試しください。'
+    );
+  }
+
+  if (
+    hasBustLine &&
+    (REVEALING_OUTFIT_PATTERN.test(state.outfitDetail) ||
+      REVEALING_OUTFIT_PATTERN.test(state.extraNotes))
+  ) {
+    hints.push(
+      '【安全フィルタ注意】体型・バストライン指定と露出の高い服装ワード（水着・下着・胸元など）を併用すると生成がブロックされやすくなります。'
+    );
+  }
+
   if (norm(state.characterName)) {
     hints.push(
       'キャラクター識別名に実在の著名人・特定個人の名前を入れると安全フィルタでブロックされます。架空の名前を使用してください。'
@@ -181,6 +231,9 @@ export function buildCharacterPrompt(state: CharacterState): BuiltPromptResult {
   if (eyeDetail) appearanceParts.push(`瞳・目元は${eyeDetail}`);
   const skinAndBody = norm(state.skinAndBody);
   if (skinAndBody) appearanceParts.push(`肌質・補足は${skinAndBody}`);
+  if (hasBustLine) {
+    appearanceParts.push(BUST_LINE_PHRASES[bustLine]);
+  }
   const uniqueTraits = norm(state.uniqueTraits);
   if (uniqueTraits) appearanceParts.push(`特徴・装飾として${uniqueTraits}`);
 

@@ -23,10 +23,22 @@ import {
   PRO_FILM_STOCKS,
 } from '../../data/characterOptions';
 import { CHARACTER_SAMPLE_TEMPLATES } from '../../data/characterSamples';
-import type { CharacterOption, CharacterState } from '../../types/character';
+import type {
+  BustLineType,
+  CharacterOption,
+  CharacterState,
+} from '../../types/character';
 import type { AspectRatio } from '../../types/prompt';
 
 const ASPECT_RATIOS: readonly AspectRatio[] = ['3:4', '1:1', '9:16', '4:3', '16:9'];
+
+const BUST_LINE_OPTIONS: readonly { value: BustLineType; label: string }[] = [
+  { value: 'unspecified', label: '指定なし' },
+  { value: 'slender', label: '控えめ・スレンダー' },
+  { value: 'balanced', label: '標準・バランス型' },
+  { value: 'curvy', label: 'メリハリ・曲線的' },
+  { value: 'glamorous', label: 'ボリュームあり・グラマラス' },
+];
 
 type DetailFieldKey = keyof typeof DETAIL_PRESETS;
 
@@ -55,6 +67,7 @@ export const INITIAL_CHARACTER_STATE: CharacterState = {
   role: '指定なし',
   vibe: '指定なし',
   build: '指定なし',
+  bustLine: 'unspecified',
   faceTypeId: null,
   soloOnly: true,
   expressionId: 'exp_smile',
@@ -113,6 +126,14 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
     nextVal: CharacterState[K]
   ) => {
     onChange({ ...value, [key]: nextVal });
+  };
+
+  const handleGenderChange = (nextGender: string) => {
+    if (nextGender === '男性') {
+      onChange({ ...value, gender: nextGender, bustLine: 'unspecified' });
+      return;
+    }
+    update('gender', nextGender);
   };
 
   const handleClearProSettings = () => {
@@ -372,7 +393,7 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
               <select
                 id="char-gender"
                 value={value.gender}
-                onChange={(e) => update('gender', e.target.value)}
+                onChange={(e) => handleGenderChange(e.target.value)}
               >
                 {CHAR_GENDER_OPTIONS.map((g) => (
                   <option key={g} value={g}>
@@ -461,6 +482,27 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
               </select>
             </div>
           </div>
+
+          {value.gender !== '男性' && (
+            <div className="field-group">
+              <label htmlFor="char-bust-line">
+                体型・バストライン（プロポーション／任意）
+              </label>
+              <select
+                id="char-bust-line"
+                value={value.bustLine ?? 'unspecified'}
+                onChange={(e) =>
+                  update('bustLine', e.target.value as BustLineType)
+                }
+              >
+                {BUST_LINE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {renderChipGroup(
             '顔立ち・容姿タイプ（再クリックで解除）',
