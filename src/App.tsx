@@ -1,122 +1,426 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useMemo, useState } from 'react';
+import './App.css';
+import { PURPOSE_PRESETS } from './data/purposes';
+import { VISUAL_CATEGORY_LABELS, VISUAL_OPTIONS } from './data/visualOptions';
+import type {
+  AspectRatio,
+  BuilderState,
+  DiffEditState,
+  VisualCategory,
+} from './types/prompt';
+import {
+  buildDiffEditPrompt,
+  buildGenerationPrompt,
+} from './utils/promptBuilder';
+
+type Mode = 'create' | 'edit';
+
+const ASPECT_RATIOS: readonly AspectRatio[] = ['1:1', '16:9', '9:16', '4:3', '3:4'];
+const VISUAL_CATEGORIES: readonly VisualCategory[] = [
+  'style',
+  'mood',
+  'camera',
+  'lighting',
+];
+
+const INITIAL_BUILDER_STATE: BuilderState = {
+  purposeId: 'sns_post',
+  subject: '',
+  location: '',
+  action: '',
+  styleId: null,
+  moodId: null,
+  cameraId: null,
+  lightingId: null,
+  aspectRatio: '1:1',
+  textInImage: '',
+  extraNotes: '',
+};
+
+const INITIAL_EDIT_STATE: DiffEditState = {
+  keepElements: '',
+  changeElements: '',
+  strictPreserve: true,
+};
 
 function App() {
-  const [count, setCount] = useState(0)
+  const [mode, setMode] = useState<Mode>('create');
+  const [builder, setBuilder] = useState<BuilderState>(INITIAL_BUILDER_STATE);
+  const [editState, setEditState] = useState<DiffEditState>(INITIAL_EDIT_STATE);
+  const [copied, setCopied] = useState(false);
+
+  const result = useMemo(() => {
+    if (mode === 'create') {
+      return buildGenerationPrompt(builder, PURPOSE_PRESETS, VISUAL_OPTIONS);
+    }
+    return buildDiffEditPrompt(editState);
+  }, [mode, builder, editState]);
+
+  const handlePurposeChange = (purposeId: BuilderState['purposeId']) => {
+    const preset = PURPOSE_PRESETS.find((p) => p.id === purposeId);
+    setBuilder((prev) => ({
+      ...prev,
+      purposeId,
+      aspectRatio: preset ? preset.defaultAspectRatio : prev.aspectRatio,
+    }));
+  };
+
+  const handleVisualToggle = (category: VisualCategory, optionId: string) => {
+    const keyMap: Record<VisualCategory, keyof Pick<BuilderState, 'styleId' | 'moodId' | 'cameraId' | 'lightingId'>> = {
+      style: 'styleId',
+      mood: 'moodId',
+      camera: 'cameraId',
+      lighting: 'lightingId',
+    };
+    const key = keyMap[category];
+    setBuilder((prev) => ({
+      ...prev,
+      [key]: prev[key] === optionId ? null : optionId,
+    }));
+  };
+
+  const getSelectedVisualId = (category: VisualCategory): string | null => {
+    switch (category) {
+      case 'style':
+        return builder.styleId;
+      case 'mood':
+        return builder.moodId;
+      case 'camera':
+        return builder.cameraId;
+      case 'lighting':
+        return builder.lightingId;
+    }
+  };
+
+  const handleCopy = async () => {
+    if (!result.isReady || !result.prompt) return;
+
+    try {
+      await navigator.clipboard.writeText(result.prompt);
+      setCopied(true);
+    } catch {
+      // HTTPS外や一部ブラウザ向けフォールバック
+      const textarea = document.createElement('textarea');
+      textarea.value = result.prompt;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+      setCopied(true);
+    }
+
+    window.setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleReset = () => {
+    if (mode === 'create') {
+      setBuilder(INITIAL_BUILDER_STATE);
+    } else {
+      setEditState(INITIAL_EDIT_STATE);
+    }
+    setCopied(false);
+  };
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
+    <div className="app-container">
+      <header className="app-header">
+        <h1>Nano Banana プロンプト補助ツール</h1>
+        <p className="subtitle">
+          選ぶ・埋めるだけで、Gemini向けの自然な画像生成プロンプトを自動作成します。
+        </p>
+      </header>
+
+      <nav className="tab-bar" aria-label="モード切替">
         <button
           type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
+          className={`tab-button ${mode === 'create' ? 'active' : ''}`}
+          onClick={() => setMode('create')}
         >
-          Count is {count}
+          新規作成ビルダー
         </button>
-      </section>
+        <button
+          type="button"
+          className={`tab-button ${mode === 'edit' ? 'active' : ''}`}
+          onClick={() => setMode('edit')}
+        >
+          2回目以降の修正（差分編集）
+        </button>
+      </nav>
 
-      <div className="ticks"></div>
+      <main className="main-layout">
+        <section className="form-column">
+          {mode === 'create' ? (
+            <>
+              {/* 1. 用途選択 */}
+              <div className="card-section">
+                <h2>1. 何に使う画像ですか？</h2>
+                <div className="option-grid">
+                  {PURPOSE_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      className={`option-card ${
+                        builder.purposeId === preset.id ? 'selected' : ''
+                      }`}
+                      onClick={() => handlePurposeChange(preset.id)}
+                    >
+                      <span className="option-title">{preset.label}</span>
+                      <span className="option-hint">{preset.description}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+              {/* 2. コア3要素 */}
+              <div className="card-section">
+                <h2>2. 基本の内容を入力</h2>
+                <div className="field-group">
+                  <label htmlFor="subject">
+                    誰が／何が（必須）
+                  </label>
+                  <input
+                    id="subject"
+                    type="text"
+                    placeholder="例：白い子猫、笑顔のビジネスパーソン、新作の抹茶ラテ"
+                    value={builder.subject}
+                    onChange={(e) =>
+                      setBuilder((prev) => ({ ...prev, subject: e.target.value }))
+                    }
+                  />
+                </div>
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+                <div className="field-group">
+                  <label htmlFor="location">どこで（任意）</label>
+                  <input
+                    id="location"
+                    type="text"
+                    placeholder="例：日当たりの良いカフェの窓際、未来的な東京の街並み"
+                    value={builder.location}
+                    onChange={(e) =>
+                      setBuilder((prev) => ({ ...prev, location: e.target.value }))
+                    }
+                  />
+                </div>
+
+                <div className="field-group">
+                  <label htmlFor="action">何をしているか（任意）</label>
+                  <input
+                    id="action"
+                    type="text"
+                    placeholder="例：コーヒーを飲みながら読書、カメラに向かって手を振る"
+                    value={builder.action}
+                    onChange={(e) =>
+                      setBuilder((prev) => ({ ...prev, action: e.target.value }))
+                    }
+                  />
+                </div>
+              </div>
+
+              {/* 3. ビジュアルカード選択 */}
+              <div className="card-section">
+                <h2>3. 見た目のテイストを選ぶ（任意・再クリックで解除）</h2>
+                {VISUAL_CATEGORIES.map((category) => {
+                  const options = VISUAL_OPTIONS.filter(
+                    (opt) => opt.category === category
+                  );
+                  const selectedId = getSelectedVisualId(category);
+
+                  return (
+                    <div key={category} className="visual-group">
+                      <h3>{VISUAL_CATEGORY_LABELS[category]}</h3>
+                      <div className="option-grid">
+                        {options.map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            className={`option-card ${
+                              selectedId === opt.id ? 'selected' : ''
+                            }`}
+                            onClick={() => handleVisualToggle(category, opt.id)}
+                          >
+                            <span className="option-title">{opt.label}</span>
+                            <span className="option-hint">{opt.hint}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* 4. 比率・文字入れ・補足 */}
+              <div className="card-section">
+                <h2>4. 比率・追加指定</h2>
+                <div className="field-group">
+                  <label>画像の比率</label>
+                  <div className="ratio-row">
+                    {ASPECT_RATIOS.map((ratio) => (
+                      <button
+                        key={ratio}
+                        type="button"
+                        className={`ratio-button ${
+                          builder.aspectRatio === ratio ? 'selected' : ''
+                        }`}
+                        onClick={() =>
+                          setBuilder((prev) => ({ ...prev, aspectRatio: ratio }))
+                        }
+                      >
+                        {ratio}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="field-group">
+                  <label htmlFor="textInImage">画像に入れたい文字（任意）</label>
+                  <input
+                    id="textInImage"
+                    type="text"
+                    placeholder="例：SUMMER SALE 50% OFF"
+                    value={builder.textInImage}
+                    onChange={(e) =>
+                      setBuilder((prev) => ({
+                        ...prev,
+                        textInImage: e.target.value,
+                      }))
+                    }
+                  />
+                </div>
+
+                <div className="field-group">
+                  <label htmlFor="extraNotes">その他のこだわり（任意）</label>
+                  <textarea
+                    id="extraNotes"
+                    rows={2}
+                    placeholder="例：全体的にパステルカラーでまとめる、右側に文字用の余白を空ける"
+                    value={builder.extraNotes}
+                    onChange={(e) =>
+                      setBuilder((prev) => ({
+                        ...prev,
+                        extraNotes: e.target.value,
+                      }))
+                    }
+                  />
+                </div>
+              </div>
+            </>
+          ) : (
+            /* 差分編集モード */
+            <div className="card-section">
+              <h2>生成済み画像の修正指示を作る</h2>
+              <p className="section-note">
+                Geminiで生成した直後のチャットに貼り付けて使います。「残すもの」と「変えるもの」を分けると崩れにくくなります。
+              </p>
+
+              <div className="field-group">
+                <label htmlFor="keepElements">そのまま残す要素（任意）</label>
+                <input
+                  id="keepElements"
+                  type="text"
+                  placeholder="例：人物の顔とポーズ、テーブルの上のカップ"
+                  value={editState.keepElements}
+                  onChange={(e) =>
+                    setEditState((prev) => ({
+                      ...prev,
+                      keepElements: e.target.value,
+                    }))
+                  }
+                />
+              </div>
+
+              <div className="field-group">
+                <label htmlFor="changeElements">変更・追加したい要素（必須）</label>
+                <textarea
+                  id="changeElements"
+                  rows={3}
+                  placeholder="例：背景を夕暮れの海辺に変更し、服の色をネイビーのジャケットに変える"
+                  value={editState.changeElements}
+                  onChange={(e) =>
+                    setEditState((prev) => ({
+                      ...prev,
+                      changeElements: e.target.value,
+                    }))
+                  }
+                />
+              </div>
+
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={editState.strictPreserve}
+                  onChange={(e) =>
+                    setEditState((prev) => ({
+                      ...prev,
+                      strictPreserve: e.target.checked,
+                    }))
+                  }
+                />
+                <span>指定箇所以外（構図・人物・色味等）を変更しない指示を強める</span>
+              </label>
+            </div>
+          )}
+        </section>
+
+        {/* 出力・ブリッジエリア */}
+        <aside className="output-column">
+          <div className="output-card">
+            <div className="output-header">
+              <h2>生成されたプロンプト</h2>
+              <button
+                type="button"
+                className="reset-button"
+                onClick={handleReset}
+              >
+                リセット
+              </button>
+            </div>
+
+            <textarea
+              className="prompt-preview"
+              readOnly
+              rows={9}
+              value={result.prompt}
+              placeholder="左側の必須項目を入力すると、ここにGemini向けのプロンプトが自動生成されます。"
+            />
+
+            {result.hints.length > 0 && (
+              <ul className="hint-list">
+                {result.hints.map((hint, index) => (
+                  <li key={index}>{hint}</li>
+                ))}
+              </ul>
+            )}
+
+            <div className="action-buttons">
+              <button
+                type="button"
+                className="primary-button"
+                disabled={!result.isReady}
+                onClick={handleCopy}
+              >
+                {copied ? 'コピーしました！' : 'プロンプトをコピー'}
+              </button>
+
+              <a
+                className="secondary-button"
+                href="https://gemini.google.com/app"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Geminiを開いて貼り付ける ↗
+              </a>
+            </div>
+
+            <p className="notice-text">
+              ※ Geminiで生成された画像には、AI生成を示す電子透かし（SynthID）が含まれます。
+            </p>
+          </div>
+        </aside>
+      </main>
+    </div>
+  );
 }
 
-export default App
+export default App;
