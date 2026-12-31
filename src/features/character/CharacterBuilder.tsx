@@ -7,6 +7,7 @@ import {
   CHAR_DOFS,
   CHAR_ETHNICITY_OPTIONS,
   CHAR_EXPRESSIONS,
+  CHAR_FACE_TYPES,
   CHAR_FRAMINGS,
   CHAR_GAZES,
   CHAR_GENDER_OPTIONS,
@@ -30,6 +31,7 @@ type DetailFieldKey = keyof typeof DETAIL_PRESETS;
 
 type SelectableIdKey = keyof Pick<
   CharacterState,
+  | 'faceTypeId'
   | 'expressionId'
   | 'gazeId'
   | 'framingId'
@@ -52,6 +54,7 @@ export const INITIAL_CHARACTER_STATE: CharacterState = {
   role: '指定なし',
   vibe: '指定なし',
   build: '指定なし',
+  faceTypeId: null,
   soloOnly: true,
   expressionId: 'exp_smile',
   gazeId: 'gaze_camera',
@@ -172,7 +175,9 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
       <div className="pro-mode-bar">
         <div className="pro-mode-info">
           <span className="pro-mode-title">
-            {showProMode ? 'プロ詳細モード（全項目表示）' : 'かんたんモード（基本＋標準詳細）'}
+            {showProMode
+              ? 'プロ詳細モード（全項目表示）'
+              : 'かんたんモード（基本＋標準詳細）'}
           </span>
           <span className="pro-mode-desc">
             {showProMode
@@ -307,6 +312,13 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
             </select>
           </div>
         </div>
+
+        {renderChipGroup(
+          '顔立ち・容姿タイプ（再クリックで解除）',
+          CHAR_FACE_TYPES,
+          value.faceTypeId,
+          'faceTypeId'
+        )}
 
         <label className="checkbox-row">
           <input
@@ -461,7 +473,12 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
           {renderChipGroup('レンズ焦点距離', CHAR_LENSES, value.lensId, 'lensId')}
           {renderChipGroup('背景のボケ具合（被写界深度）', CHAR_DOFS, value.dofId, 'dofId')}
           {renderChipGroup('ライティング', CHAR_LIGHTINGS, value.lightingId, 'lightingId')}
-          {renderChipGroup('色調・カラーグレーディング', CHAR_COLOR_TONES, value.colorToneId, 'colorToneId')}
+          {renderChipGroup(
+            '色調・カラーグレーディング',
+            CHAR_COLOR_TONES,
+            value.colorToneId,
+            'colorToneId'
+          )}
 
           {value.styleType === 'photo' && (
             <label className="checkbox-row">
@@ -572,7 +589,12 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
           </div>
 
           {renderChipGroup('カメラ機材', PRO_CAMERA_BODIES, value.cameraBodyId, 'cameraBodyId')}
-          {renderChipGroup('フィルム銘柄・再現', PRO_FILM_STOCKS, value.filmStockId, 'filmStockId')}
+          {renderChipGroup(
+            'フィルム銘柄・再現',
+            PRO_FILM_STOCKS,
+            value.filmStockId,
+            'filmStockId'
+          )}
 
           <div className="field-group">
             <label htmlFor="char-texture">質感ディテール（肌・布地・髪の精密指定）</label>

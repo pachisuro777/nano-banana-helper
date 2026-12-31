@@ -18,6 +18,7 @@ export interface CharacterState {
   role: string;               // 職業・役割
   vibe: string;               // 全体の雰囲気・印象
   build: string;              // 体格・身長感
+  faceTypeId: string | null;  // 顔立ち・容姿タイプ
   soloOnly: boolean;
 
   // --- 基本の見た目・構図 ---

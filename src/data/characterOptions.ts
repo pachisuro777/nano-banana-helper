@@ -95,6 +95,70 @@ export const CHAR_BUILD_OPTIONS: readonly string[] = [
   '高身長・モデル体型',
   '引き締まったスポーティ体型',
   'がっしりした体格',
+  'ぽっちゃり・ふくよか',
+];
+
+export const CHAR_FACE_TYPES: readonly CharacterOption[] = [
+  {
+    id: 'face_cute',
+    label: 'かわいい系（童顔・愛嬌）',
+    promptPhrase: '少し丸みのある輪郭と柔らかく愛嬌のある親しみやすい童顔の顔立ち',
+  },
+  {
+    id: 'face_beauty',
+    label: '美人・端正系（きれいめ）',
+    promptPhrase: '整ったシャープな輪郭と通った鼻筋、気品のある端正な顔立ち',
+  },
+  {
+    id: 'face_cool_beauty',
+    label: 'クールビューティー',
+    promptPhrase: '涼しげな切れ長の目元と凛とした骨格、知性と落ち着きを感じるクールビューティーな顔立ち',
+  },
+  {
+    id: 'face_glamorous',
+    label: '甘め・華やか系',
+    promptPhrase: 'ぱっちりとした華やかな目元と柔らかい輪郭、明るく華のある顔立ち',
+  },
+  {
+    id: 'face_handsome',
+    label: 'かっこいい・精悍系',
+    promptPhrase: '凛々しい眉と引き締まった骨格、精悍で洗練された顔立ち',
+  },
+  {
+    id: 'face_fresh',
+    label: 'さわやか・好印象系',
+    promptPhrase: '清潔感のあるすっきりとした目鼻立ち、健康的で爽やかな印象の顔立ち',
+  },
+  {
+    id: 'face_androgynous',
+    label: '中性的・アンドロジナス',
+    promptPhrase: '性別を感じさせない繊細でシャープな骨格、透明感のある中性的な顔立ち',
+  },
+  {
+    id: 'face_mysterious',
+    label: 'ミステリアス・儚げ系',
+    promptPhrase: '繊細な輪郭とどこか影のある深い眼差し、儚げでミステリアスな顔立ち',
+  },
+  {
+    id: 'face_ordinary',
+    label: '素朴・普通の一般人系',
+    promptPhrase: 'モデルのような過度な整い方を避けた、日常にいそうな素朴で飾らない一般人の顔立ち',
+  },
+  {
+    id: 'face_chubby',
+    label: 'ぽっちゃり・親しみ系',
+    promptPhrase: 'ふっくらとした柔らかい頬と丸みのある輪郭、温かみと親しみやすさのある顔立ち',
+  },
+  {
+    id: 'face_quirky',
+    label: '三枚目・個性派・無骨系',
+    promptPhrase: 'あえて左右非対称さや無骨な骨格、生活感・愛嬌を残した個性的な三枚目の顔立ち',
+  },
+  {
+    id: 'face_wild',
+    label: 'ワイルド・渋い系',
+    promptPhrase: '彫りが深く年輪や無骨さを感じる、貫禄と渋みのある顔立ち',
+  },
 ];
 
 // --- 表情・構図・服装ベース ---

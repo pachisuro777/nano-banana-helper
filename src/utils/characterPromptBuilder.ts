@@ -3,6 +3,7 @@ import {
   CHAR_COLOR_TONES,
   CHAR_DOFS,
   CHAR_EXPRESSIONS,
+  CHAR_FACE_TYPES,
   CHAR_FRAMINGS,
   CHAR_GAZES,
   CHAR_LENSES,
@@ -76,6 +77,9 @@ export function buildCharacterPrompt(state: CharacterState): BuiltPromptResult {
 
   // 3. 顔・髪・特徴
   const appearanceParts: string[] = [];
+  const faceType = pick(CHAR_FACE_TYPES, state.faceTypeId);
+  if (faceType) appearanceParts.push(faceType);
+
   const hairStyle = norm(state.hairStyle);
   const hairColor = norm(state.hairColor);
   if (hairStyle || hairColor) {
