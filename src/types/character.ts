@@ -10,11 +10,17 @@ export interface CharacterOption {
 }
 
 export interface CharacterState {
-  // --- 基本設定 ---
+  // --- 基本属性（拡充版） ---
   styleType: CharacterStyleType;
   gender: string;
   ageGroup: string;
+  ethnicityOrSpecies: string; // 国籍・ルーツ・種族
+  role: string;               // 職業・役割
+  vibe: string;               // 全体の雰囲気・印象
+  build: string;              // 体格・身長感
   soloOnly: boolean;
+
+  // --- 基本の見た目・構図 ---
   expressionId: string | null;
   gazeId: string | null;
   framingId: string | null;
@@ -27,7 +33,7 @@ export interface CharacterState {
   hairColor: string;
   eyeDetail: string;
   skinAndBody: string;
-  uniqueTraits: string; // 眼鏡、ほくろ、アクセサリー等
+  uniqueTraits: string;
 
   // --- 詳細調整：服装・小物 ---
   outfitDetail: string;
@@ -43,7 +49,14 @@ export interface CharacterState {
   // --- 詳細調整：背景・特殊出力 ---
   backgroundMode: 'custom' | 'plain_white' | 'transparent_cutout';
   backgroundText: string;
-  turnaroundSheet: boolean; // 三面図（正面・斜め・横）
-  naturalSkinPhoto: boolean; // 実写時の過度な加工防止
+  turnaroundSheet: boolean;
+  naturalSkinPhoto: boolean;
   extraNotes: string;
+
+  // --- プロ向け詳細設定 ---
+  characterName: string;      // 一貫性維持用のキャラ名
+  cameraBodyId: string | null;
+  filmStockId: string | null;
+  textureFidelity: string;    // 肌・布地・素材の微細質感
+  targetedAvoid: string;      // 過度な加工・CGI光沢などの回避指定
 }

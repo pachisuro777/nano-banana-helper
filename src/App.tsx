@@ -111,6 +111,7 @@ function App() {
         { key: 'accessories', label: '小物・バッグ', value: character.accessories },
         { key: 'backgroundText', label: '背景・場所', value: character.backgroundText },
         { key: 'extraNotes', label: 'その他のこだわり', value: character.extraNotes },
+        { key: 'textureFidelity', label: '質感ディテール', value: character.textureFidelity },
       ]);
     }
     if (mode === 'edit') {
@@ -250,7 +251,7 @@ function App() {
   };
 
   const handleLoadCharacterPreset = (state: CharacterState) => {
-    setCharacter({ ...state });
+    setCharacter({ ...INITIAL_CHARACTER_STATE, ...state });
     setManualPrompt(null);
     setMode('character');
   };

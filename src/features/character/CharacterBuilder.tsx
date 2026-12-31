@@ -1,8 +1,11 @@
+import { useState } from 'react';
 import {
   CHAR_AGE_OPTIONS,
   CHAR_ANGLES,
+  CHAR_BUILD_OPTIONS,
   CHAR_COLOR_TONES,
   CHAR_DOFS,
+  CHAR_ETHNICITY_OPTIONS,
   CHAR_EXPRESSIONS,
   CHAR_FRAMINGS,
   CHAR_GAZES,
@@ -11,8 +14,12 @@ import {
   CHAR_LIGHTINGS,
   CHAR_OUTFIT_CATEGORIES,
   CHAR_POSES,
+  CHAR_ROLE_OPTIONS,
   CHAR_STYLE_OPTIONS,
+  CHAR_VIBE_OPTIONS,
   DETAIL_PRESETS,
+  PRO_CAMERA_BODIES,
+  PRO_FILM_STOCKS,
 } from '../../data/characterOptions';
 import type { CharacterOption, CharacterState } from '../../types/character';
 import type { AspectRatio } from '../../types/prompt';
@@ -21,10 +28,30 @@ const ASPECT_RATIOS: readonly AspectRatio[] = ['3:4', '1:1', '9:16', '4:3', '16:
 
 type DetailFieldKey = keyof typeof DETAIL_PRESETS;
 
+type SelectableIdKey = keyof Pick<
+  CharacterState,
+  | 'expressionId'
+  | 'gazeId'
+  | 'framingId'
+  | 'poseId'
+  | 'outfitCategoryId'
+  | 'angleId'
+  | 'lensId'
+  | 'dofId'
+  | 'lightingId'
+  | 'colorToneId'
+  | 'cameraBodyId'
+  | 'filmStockId'
+>;
+
 export const INITIAL_CHARACTER_STATE: CharacterState = {
   styleType: 'photo',
   gender: '指定なし',
   ageGroup: '指定なし',
+  ethnicityOrSpecies: '指定なし',
+  role: '指定なし',
+  vibe: '指定なし',
+  build: '指定なし',
   soloOnly: true,
   expressionId: 'exp_smile',
   gazeId: 'gaze_camera',
@@ -49,6 +76,11 @@ export const INITIAL_CHARACTER_STATE: CharacterState = {
   turnaroundSheet: false,
   naturalSkinPhoto: true,
   extraNotes: '',
+  characterName: '',
+  cameraBodyId: null,
+  filmStockId: null,
+  textureFidelity: '',
+  targetedAvoid: '',
 };
 
 interface CharacterBuilderProps {
@@ -57,6 +89,8 @@ interface CharacterBuilderProps {
 }
 
 export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
+  const [showProMode, setShowProMode] = useState(false);
+
   const update = <K extends keyof CharacterState>(
     key: K,
     nextVal: CharacterState[K]
@@ -64,26 +98,10 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
     onChange({ ...value, [key]: nextVal });
   };
 
-  const toggleId = (
-    key: keyof Pick<
-      CharacterState,
-      | 'expressionId'
-      | 'gazeId'
-      | 'framingId'
-      | 'poseId'
-      | 'outfitCategoryId'
-      | 'angleId'
-      | 'lensId'
-      | 'dofId'
-      | 'lightingId'
-      | 'colorToneId'
-    >,
-    id: string
-  ) => {
+  const toggleId = (key: SelectableIdKey, id: string) => {
     update(key, value[key] === id ? null : id);
   };
 
-  // クイックプリセットを選択（既に入力がある場合は「、」で追記し、重複は避ける）
   const appendDetailPreset = (key: DetailFieldKey, phrase: string) => {
     const current = value[key].trim();
     if (!current) {
@@ -94,7 +112,6 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
     update(key, `${current}、${phrase}`);
   };
 
-  // 三面図モード切替（オン時は構図＝全身・比率＝16:9へ自動調整）
   const handleTurnaroundToggle = (checked: boolean) => {
     if (checked) {
       onChange({
@@ -112,19 +129,7 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
     label: string,
     options: readonly CharacterOption[],
     selectedId: string | null,
-    fieldKey: keyof Pick<
-      CharacterState,
-      | 'expressionId'
-      | 'gazeId'
-      | 'framingId'
-      | 'poseId'
-      | 'outfitCategoryId'
-      | 'angleId'
-      | 'lensId'
-      | 'dofId'
-      | 'lightingId'
-      | 'colorToneId'
-    >
+    fieldKey: SelectableIdKey
   ) => (
     <div className="field-group">
       <label>{label}</label>
@@ -163,6 +168,27 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
 
   return (
     <>
+      {/* モード切替バー（かんたん / プロ詳細） */}
+      <div className="pro-mode-bar">
+        <div className="pro-mode-info">
+          <span className="pro-mode-title">
+            {showProMode ? 'プロ詳細モード（全項目表示）' : 'かんたんモード（基本＋標準詳細）'}
+          </span>
+          <span className="pro-mode-desc">
+            {showProMode
+              ? 'カメラ機材・フィルム銘柄・微細質感・回避指定まで制御できます'
+              : '迷わず使える基本構成です。こだわる場合はプロ詳細をONにしてください'}
+          </span>
+        </div>
+        <button
+          type="button"
+          className={`pro-toggle-button ${showProMode ? 'active' : ''}`}
+          onClick={() => setShowProMode((prev) => !prev)}
+        >
+          {showProMode ? 'プロ詳細：ON' : 'プロ詳細：OFF'}
+        </button>
+      </div>
+
       {/* 1. 出力タイプ */}
       <div className="card-section">
         <h2>1. 人物の出力タイプ</h2>
@@ -183,12 +209,12 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
         </div>
       </div>
 
-      {/* 2. 基本属性 */}
+      {/* 2. 基本属性（拡充版） */}
       <div className="card-section">
         <h2>2. 基本属性・人数</h2>
         <div className="two-col-fields">
           <div className="field-group">
-            <label htmlFor="char-gender">性別・タイプ</label>
+            <label htmlFor="char-gender">性別</label>
             <select
               id="char-gender"
               value={value.gender}
@@ -212,6 +238,70 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
               {CHAR_AGE_OPTIONS.map((age) => (
                 <option key={age} value={age}>
                   {age}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="two-col-fields">
+          <div className="field-group">
+            <label htmlFor="char-ethnicity">ルーツ・種族</label>
+            <select
+              id="char-ethnicity"
+              value={value.ethnicityOrSpecies}
+              onChange={(e) => update('ethnicityOrSpecies', e.target.value)}
+            >
+              {CHAR_ETHNICITY_OPTIONS.map((eth) => (
+                <option key={eth} value={eth}>
+                  {eth}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="field-group">
+            <label htmlFor="char-role">職業・役割</label>
+            <select
+              id="char-role"
+              value={value.role}
+              onChange={(e) => update('role', e.target.value)}
+            >
+              {CHAR_ROLE_OPTIONS.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="two-col-fields">
+          <div className="field-group">
+            <label htmlFor="char-vibe">全体の雰囲気・印象</label>
+            <select
+              id="char-vibe"
+              value={value.vibe}
+              onChange={(e) => update('vibe', e.target.value)}
+            >
+              {CHAR_VIBE_OPTIONS.map((v) => (
+                <option key={v} value={v}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="field-group">
+            <label htmlFor="char-build">体格・身長感</label>
+            <select
+              id="char-build"
+              value={value.build}
+              onChange={(e) => update('build', e.target.value)}
+            >
+              {CHAR_BUILD_OPTIONS.map((b) => (
+                <option key={b} value={b}>
+                  {b}
                 </option>
               ))}
             </select>
@@ -261,10 +351,10 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
         </div>
       </div>
 
-      {/* 4. 詳細調整：顔・髪・体型・特徴 */}
+      {/* 4. 詳細調整：顔・髪・特徴 */}
       <details className="accordion-section">
         <summary className="accordion-summary">
-          詳細調整①：顔・髪・体型・固有の特徴（プリセット＋任意）
+          詳細調整①：顔・髪・肌質・固有の特徴（プリセット＋任意）
         </summary>
         <div className="accordion-body">
           <div className="field-group">
@@ -304,12 +394,12 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
           </div>
 
           <div className="field-group">
-            <label htmlFor="char-skin-body">肌質・体型</label>
+            <label htmlFor="char-skin-body">肌質・細かな体型メモ</label>
             {renderQuickPresets('skinAndBody')}
             <input
               id="char-skin-body"
               type="text"
-              placeholder="候補を選ぶか自由に入力（例：健康的な肌、標準体型）"
+              placeholder="候補を選ぶか自由に入力（例：健康的な自然な肌色）"
               value={value.skinAndBody}
               onChange={(e) => update('skinAndBody', e.target.value)}
             />
@@ -464,6 +554,51 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
           </div>
         </div>
       </details>
+
+      {/* 8. プロ向け詳細設定（ON時のみ表示） */}
+      {showProMode && (
+        <div className="card-section pro-card-section">
+          <h2>プロ詳細設定（機材・質感・一貫性・回避指定）</h2>
+
+          <div className="field-group">
+            <label htmlFor="char-name">キャラクター識別名（複数シーン展開用・任意）</label>
+            <input
+              id="char-name"
+              type="text"
+              placeholder="例：ミサキ、主人公A（名前を固定すると別シーンでも維持しやすくなります）"
+              value={value.characterName}
+              onChange={(e) => update('characterName', e.target.value)}
+            />
+          </div>
+
+          {renderChipGroup('カメラ機材', PRO_CAMERA_BODIES, value.cameraBodyId, 'cameraBodyId')}
+          {renderChipGroup('フィルム銘柄・再現', PRO_FILM_STOCKS, value.filmStockId, 'filmStockId')}
+
+          <div className="field-group">
+            <label htmlFor="char-texture">質感ディテール（肌・布地・髪の精密指定）</label>
+            {renderQuickPresets('textureFidelity')}
+            <input
+              id="char-texture"
+              type="text"
+              placeholder="候補を選ぶか自由に入力（例：自然な肌のキメと毛穴の質感）"
+              value={value.textureFidelity}
+              onChange={(e) => update('textureFidelity', e.target.value)}
+            />
+          </div>
+
+          <div className="field-group">
+            <label htmlFor="char-avoid">ターゲット回避指定（避けたいアーティファクト）</label>
+            {renderQuickPresets('targetedAvoid')}
+            <input
+              id="char-avoid"
+              type="text"
+              placeholder="候補を選ぶか自由に入力（例：過度な美肌加工やプラスチック肌）"
+              value={value.targetedAvoid}
+              onChange={(e) => update('targetedAvoid', e.target.value)}
+            />
+          </div>
+        </div>
+      )}
     </>
   );
 }

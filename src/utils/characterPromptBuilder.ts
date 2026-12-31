@@ -10,6 +10,8 @@ import {
   CHAR_OUTFIT_CATEGORIES,
   CHAR_POSES,
   CHAR_STYLE_OPTIONS,
+  PRO_CAMERA_BODIES,
+  PRO_FILM_STOCKS,
 } from '../data/characterOptions';
 import type { CharacterOption, CharacterState } from '../types/character';
 import type { BuiltPromptResult } from '../types/prompt';
@@ -54,8 +56,14 @@ export function buildCharacterPrompt(state: CharacterState): BuiltPromptResult {
 
   // 2. 人物の基本属性
   const identityParts: string[] = [];
+  const charName = norm(state.characterName);
+  if (charName) identityParts.push(`キャラクター名「${charName}」`);
   if (state.ageGroup !== '指定なし') identityParts.push(state.ageGroup);
+  if (state.ethnicityOrSpecies !== '指定なし') identityParts.push(state.ethnicityOrSpecies);
   if (state.gender !== '指定なし') identityParts.push(state.gender);
+  if (state.role !== '指定なし') identityParts.push(`役割は${state.role}`);
+  if (state.build !== '指定なし') identityParts.push(`体格は${state.build}`);
+  if (state.vibe !== '指定なし') identityParts.push(`全体の印象は${state.vibe}`);
   if (state.soloOnly && !state.turnaroundSheet) {
     identityParts.push('1人のみ（他の人物は含めない）');
   }
@@ -63,10 +71,10 @@ export function buildCharacterPrompt(state: CharacterState): BuiltPromptResult {
   if (identityParts.length > 0) {
     lines.push(`被写体：${identityParts.join('、')}。`);
   } else {
-    hints.push('性別や年代を指定すると、イメージに近い人物が出やすくなります。');
+    hints.push('性別や年代、役割などを指定すると、イメージに近い人物が出やすくなります。');
   }
 
-  // 3. 顔・髪・特徴（一貫性トークン）
+  // 3. 顔・髪・特徴
   const appearanceParts: string[] = [];
   const hairStyle = norm(state.hairStyle);
   const hairColor = norm(state.hairColor);
@@ -76,7 +84,7 @@ export function buildCharacterPrompt(state: CharacterState): BuiltPromptResult {
   const eyeDetail = norm(state.eyeDetail);
   if (eyeDetail) appearanceParts.push(`瞳・目元は${eyeDetail}`);
   const skinAndBody = norm(state.skinAndBody);
-  if (skinAndBody) appearanceParts.push(`肌・体型は${skinAndBody}`);
+  if (skinAndBody) appearanceParts.push(`肌質・補足は${skinAndBody}`);
   const uniqueTraits = norm(state.uniqueTraits);
   if (uniqueTraits) appearanceParts.push(`特徴・装飾として${uniqueTraits}`);
 
@@ -102,11 +110,12 @@ export function buildCharacterPrompt(state: CharacterState): BuiltPromptResult {
     lines.push(`服装・持ち物：${outfitParts.join('、')}。`);
   }
 
-  // 5. 構図・ポーズ・カメラ
+  // 5. 構図・ポーズ・カメラ・プロ撮影機材
   const shotParts = [
     pick(CHAR_FRAMINGS, state.framingId),
     pick(CHAR_POSES, state.poseId),
     pick(CHAR_ANGLES, state.angleId),
+    pick(PRO_CAMERA_BODIES, state.cameraBodyId),
     pick(CHAR_LENSES, state.lensId),
     pick(CHAR_DOFS, state.dofId),
   ].filter((v): v is string => v !== null);
@@ -115,18 +124,22 @@ export function buildCharacterPrompt(state: CharacterState): BuiltPromptResult {
     lines.push(`構図・撮影設定：${shotParts.join('、')}。`);
   }
 
-  // 6. 光・色調・質感補正
+  // 6. 光・色調・フィルム・質感
   const visualParts = [
     pick(CHAR_LIGHTINGS, state.lightingId),
     pick(CHAR_COLOR_TONES, state.colorToneId),
+    pick(PRO_FILM_STOCKS, state.filmStockId),
   ].filter((v): v is string => v !== null);
 
-  if (state.styleType === 'photo' && state.naturalSkinPhoto) {
+  const textureFidelity = norm(state.textureFidelity);
+  if (textureFidelity) {
+    visualParts.push(textureFidelity);
+  } else if (state.styleType === 'photo' && state.naturalSkinPhoto) {
     visualParts.push('過度なレタッチやプラスチック感を避けた自然な肌の質感');
   }
 
   if (visualParts.length > 0) {
-    lines.push(`光・色調：${visualParts.join('、')}。`);
+    lines.push(`光・色調・質感：${visualParts.join('、')}。`);
   }
 
   // 7. 背景設定
@@ -139,13 +152,19 @@ export function buildCharacterPrompt(state: CharacterState): BuiltPromptResult {
     if (bg) lines.push(`背景・場所：${bg}。`);
   }
 
-  // 8. 補足メモ
+  // 8. ターゲット回避指定（プロ向け）
+  const avoid = norm(state.targetedAvoid);
+  if (avoid) {
+    lines.push(`避ける表現：${avoid}は避けてください。`);
+  }
+
+  // 9. 補足メモ
   const extra = norm(state.extraNotes);
   if (extra) {
     lines.push(`追加のこだわり：${extra}`);
   }
 
-  // 9. 比率
+  // 10. 比率
   lines.push(`画像の比率は${ASPECT_LABELS[state.aspectRatio]}にしてください。`);
 
   return {

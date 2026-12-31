@@ -32,10 +32,10 @@ export const CHAR_STYLE_OPTIONS: readonly {
   },
 ];
 
+// --- 基本属性マスタ ---
+
 export const CHAR_GENDER_OPTIONS: readonly string[] = [
   '指定なし',
-  '日本人女性',
-  '日本人男性',
   '女性',
   '男性',
   '中性的な人物',
@@ -43,14 +43,61 @@ export const CHAR_GENDER_OPTIONS: readonly string[] = [
 
 export const CHAR_AGE_OPTIONS: readonly string[] = [
   '指定なし',
+  '子ども（小学生くらい）',
+  '10代前半',
   '10代後半',
   '20代前半',
   '20代後半',
   '30代',
   '40代',
   '50代',
-  '60代以上',
+  '60代',
+  '70代以上',
 ];
+
+export const CHAR_ETHNICITY_OPTIONS: readonly string[] = [
+  '指定なし',
+  '日本人',
+  '東アジア系',
+  '欧米系',
+  'ミックス（ハーフ）',
+  'エルフ（ファンタジー）',
+  '獣人・ケモミミ（ファンタジー）',
+];
+
+export const CHAR_ROLE_OPTIONS: readonly string[] = [
+  '指定なし',
+  'ビジネスパーソン',
+  '学生',
+  'カフェ店員・バリスタ',
+  'クリエイター・デザイナー',
+  '医師・看護師',
+  '教師・講師',
+  'アスリート',
+  '冒険者・魔法使い',
+];
+
+export const CHAR_VIBE_OPTIONS: readonly string[] = [
+  '指定なし',
+  '清潔感・知的',
+  '親しみやすい・柔らかい',
+  'クール・都会的',
+  '素朴・ナチュラル',
+  '華やか・上品',
+  'ミステリアス',
+];
+
+export const CHAR_BUILD_OPTIONS: readonly string[] = [
+  '指定なし',
+  '小柄・華奢',
+  '標準体型',
+  '細身・スリム',
+  '高身長・モデル体型',
+  '引き締まったスポーティ体型',
+  'がっしりした体格',
+];
+
+// --- 表情・構図・服装ベース ---
 
 export const CHAR_EXPRESSIONS: readonly CharacterOption[] = [
   { id: 'exp_smile', label: '自然な笑顔', promptPhrase: '柔らかく自然な笑顔' },
@@ -123,6 +170,21 @@ export const CHAR_COLOR_TONES: readonly CharacterOption[] = [
   { id: 'tone_bright', label: '透明感・ハイキー', promptPhrase: '明るく透明感のあるクリーンな色調' },
 ];
 
+// --- プロ向け詳細マスタ（カメラ機材・フィルム銘柄） ---
+
+export const PRO_CAMERA_BODIES: readonly CharacterOption[] = [
+  { id: 'cam_medium', label: '中判フィルム（6×7）', promptPhrase: '中判6×7フィルムカメラで撮影した豊かな階調と立体感' },
+  { id: 'cam_fullframe', label: 'フルサイズミラーレス', promptPhrase: '最新のフルサイズミラーレスカメラによる高精細な描写' },
+  { id: 'cam_fuji', label: 'Fujifilm系（色再現重視）', promptPhrase: 'Fujifilmカメラのような自然で品のあるスキントーンと色再現' },
+  { id: 'cam_compact', label: 'スナップ・コンパクトカメラ', promptPhrase: '35mmコンパクトカメラで撮ったような飾らないスナップ写真感' },
+];
+
+export const PRO_FILM_STOCKS: readonly CharacterOption[] = [
+  { id: 'film_portra', label: 'ポートレートカラー（ISO400）', promptPhrase: '温かみのあるISO400カラーネガフィルム調の柔らかなハイライト' },
+  { id: 'film_cinestill', label: 'シネマフィルム調', promptPhrase: '映画用フィルムのような深みのあるシャドウと繊細なハレーション' },
+  { id: 'film_bw', label: 'モノクロ銀塩フィルム', promptPhrase: '繊細な粒状感とコントラストのあるモノクロ銀塩フィルム調' },
+];
+
 // --- 詳細調整用クイックプリセット（選択＋任意追記） ---
 
 export const DETAIL_PRESETS = {
@@ -147,9 +209,9 @@ export const DETAIL_PRESETS = {
     '明るく優しい丸みのある瞳',
   ],
   skinAndBody: [
-    '健康的な自然な肌、標準体型',
-    '透明感のある明るい肌、細身の体型',
-    '引き締まったスポーティな体型',
+    '健康的な自然な肌色',
+    '透明感のある明るい肌',
+    '自然なそばかすが少しある肌',
   ],
   uniqueTraits: [
     '細い金縁の丸眼鏡',
@@ -174,5 +236,15 @@ export const DETAIL_PRESETS = {
     '緑豊かな公園の並木道',
     '都会の洗練されたオフィス街',
     '本棚が並ぶ落ち着いた図書館',
+  ],
+  textureFidelity: [
+    '自然な肌のキメと毛穴の質感',
+    '布地の織り目と自然なシワ',
+    '1本ずつ繊細に描写された後れ毛',
+  ],
+  targetedAvoid: [
+    '過度な美肌加工やプラスチック肌',
+    '不自然なHDRやCGI風の光沢',
+    '作られたストック写真風の硬いポーズ',
   ],
 } as const;
