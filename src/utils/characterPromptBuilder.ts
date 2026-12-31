@@ -41,6 +41,30 @@ export function buildCharacterPrompt(state: CharacterState): BuiltPromptResult {
   const hints: string[] = [];
 
   // 1. 出力タイプと基本コンテキスト
+  // 安全フィルタ誤検知の事前ヒント
+  const isUnderTwenty =
+    state.ageGroup === '子ども（小学生くらい）' ||
+    state.ageGroup === '10代前半' ||
+    state.ageGroup === '10代後半';
+
+  if (state.styleType === 'photo' && isUnderTwenty) {
+    hints.push(
+      '実写×10代以下はGeminiの安全フィルタに掛かりやすいため、20代以上またはイラスト調を推奨します。'
+    );
+  } else if (
+    state.styleType === 'photo' &&
+    (state.role === '学生' || state.faceTypeId === 'face_cute')
+  ) {
+    hints.push(
+      '実写×「学生」や「かわいい系（童顔）」は安全フィルタに誤検知される場合があります。ブロックされる場合は20代以上を明記するかイラスト調をお試しください。'
+    );
+  }
+
+  if (norm(state.characterName)) {
+    hints.push(
+      'キャラクター識別名に実在の著名人・特定個人の名前を入れると安全フィルタでブロックされます。架空の名前を使用してください。'
+    );
+  }
   if (state.turnaroundSheet) {
     lines.push(
       `${styleObj?.promptPhrase ?? '人物'}の三面図（左から正面・斜め45度・横90度の3視点を同一スケール・同一の立ち姿勢で横一列に並べたキャラクターリファレンスシート）を作成してください。`

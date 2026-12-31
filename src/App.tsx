@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import './App.css';
+import { HelpModal } from './components/HelpModal';
 import { PURPOSE_PRESETS } from './data/purposes';
 import { SAMPLE_TEMPLATES } from './data/samples';
 import { VISUAL_CATEGORY_LABELS, VISUAL_OPTIONS } from './data/visualOptions';
@@ -17,6 +18,12 @@ import type {
   VisualCategory,
 } from './types/prompt';
 import { buildCharacterPrompt } from './utils/characterPromptBuilder';
+import {
+  loadCopyHistory,
+  pushCopyHistory,
+  saveCopyHistory,
+  type CopyHistoryItem,
+} from './utils/historyStorage';
 import {
   checkNegativePhrases,
   type NegativeWarning,
@@ -74,6 +81,10 @@ function App() {
   const [characterPresets, setCharacterPresets] = useState<SavedCharacterPreset[]>(
     () => loadCharacterPresets()
   );
+  const [copyHistory, setCopyHistory] = useState<CopyHistoryItem[]>(() =>
+    loadCopyHistory()
+  );
+  const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [manualPrompt, setManualPrompt] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -84,6 +95,10 @@ function App() {
   useEffect(() => {
     saveCharacterPresets(characterPresets);
   }, [characterPresets]);
+
+  useEffect(() => {
+    saveCopyHistory(copyHistory);
+  }, [copyHistory]);
 
   const result = useMemo(() => {
     if (mode === 'character') {
@@ -110,8 +125,12 @@ function App() {
         { key: 'outfitDetail', label: '具体的な服装', value: character.outfitDetail },
         { key: 'accessories', label: '小物・バッグ', value: character.accessories },
         { key: 'backgroundText', label: '背景・場所', value: character.backgroundText },
+        {
+          key: 'textureFidelity',
+          label: '質感ディテール',
+          value: character.textureFidelity,
+        },
         { key: 'extraNotes', label: 'その他のこだわり', value: character.extraNotes },
-        { key: 'textureFidelity', label: '質感ディテール', value: character.textureFidelity },
       ]);
     }
     if (mode === 'edit') {
@@ -190,6 +209,7 @@ function App() {
         | 'outfitDetail'
         | 'accessories'
         | 'backgroundText'
+        | 'textureFidelity'
         | 'extraNotes'
       >;
       setCharacter((prev) => ({
@@ -286,6 +306,16 @@ function App() {
       setCopied(true);
     }
 
+    const modeLabelMap: Record<Mode, string> = {
+      create: '新規作成',
+      character: '人物・キャラ',
+      edit: '差分編集',
+      presets: 'プリセット',
+    };
+    setCopyHistory((prev) =>
+      pushCopyHistory(prev, modeLabelMap[mode], displayPrompt)
+    );
+
     window.setTimeout(() => setCopied(false), 2000);
   };
 
@@ -306,7 +336,16 @@ function App() {
   return (
     <div className="app-container">
       <header className="app-header">
-        <h1>Nano Banana プロンプト補助ツール</h1>
+        <div className="app-header-top">
+          <h1>Nano Banana プロンプト補助ツール</h1>
+          <button
+            type="button"
+            className="help-button"
+            onClick={() => setIsHelpOpen(true)}
+          >
+            ？ 使い方・コツ
+          </button>
+        </div>
         <p className="subtitle">
           選ぶ・埋めるだけで、Gemini向けの自然な画像生成プロンプトを自動作成します。
         </p>
@@ -705,8 +744,53 @@ function App() {
               ※ Geminiで生成された画像には、AI生成を示す電子透かし（SynthID）が含まれます。
             </p>
           </div>
+
+          {copyHistory.length > 0 && (
+            <details className="accordion-section history-section">
+              <summary className="accordion-summary">
+                コピー履歴（直近 {copyHistory.length}件）
+              </summary>
+              <div className="accordion-body">
+                <div className="history-toolbar">
+                  <span className="history-note">クリックでプレビューへ復元</span>
+                  <button
+                    type="button"
+                    className="reset-button"
+                    onClick={() => setCopyHistory([])}
+                  >
+                    履歴を全消去
+                  </button>
+                </div>
+                <ul className="history-list">
+                  {copyHistory.map((item) => (
+                    <li key={item.id} className="history-item">
+                      <button
+                        type="button"
+                        className="history-item-button"
+                        onClick={() => {
+                          setManualPrompt(item.prompt);
+                          setCopied(false);
+                        }}
+                      >
+                        <span className="history-meta">
+                          <span className="sample-chip-badge">{item.modeLabel}</span>
+                          <span>{item.copiedAt}</span>
+                        </span>
+                        <span className="history-preview">
+                          {item.prompt.slice(0, 64)}
+                          {item.prompt.length > 64 ? '…' : ''}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </details>
+          )}
         </aside>
       </main>
+
+      <HelpModal isOpen={isHelpOpen} onClose={() => setIsHelpOpen(false)} />
     </div>
   );
 }

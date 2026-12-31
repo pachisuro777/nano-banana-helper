@@ -94,11 +94,30 @@ interface CharacterBuilderProps {
 export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
   const [showProMode, setShowProMode] = useState(false);
 
+  const proSettingCount = [
+    value.characterName.trim(),
+    value.cameraBodyId,
+    value.filmStockId,
+    value.textureFidelity.trim(),
+    value.targetedAvoid.trim(),
+  ].filter(Boolean).length;
+
   const update = <K extends keyof CharacterState>(
     key: K,
     nextVal: CharacterState[K]
   ) => {
     onChange({ ...value, [key]: nextVal });
+  };
+
+  const handleClearProSettings = () => {
+    onChange({
+      ...value,
+      characterName: '',
+      cameraBodyId: null,
+      filmStockId: null,
+      textureFidelity: '',
+      targetedAvoid: '',
+    });
   };
 
   const toggleId = (key: SelectableIdKey, id: string) => {
@@ -178,6 +197,11 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
             {showProMode
               ? 'プロ詳細モード（全項目表示）'
               : 'かんたんモード（基本＋標準詳細）'}
+            {proSettingCount > 0 && (
+              <span className="pro-active-badge">
+                プロ設定 {proSettingCount}件適用中
+              </span>
+            )}
           </span>
           <span className="pro-mode-desc">
             {showProMode
@@ -185,13 +209,24 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
               : '迷わず使える基本構成です。こだわる場合はプロ詳細をONにしてください'}
           </span>
         </div>
-        <button
-          type="button"
-          className={`pro-toggle-button ${showProMode ? 'active' : ''}`}
-          onClick={() => setShowProMode((prev) => !prev)}
-        >
-          {showProMode ? 'プロ詳細：ON' : 'プロ詳細：OFF'}
-        </button>
+        <div className="pro-mode-actions">
+          {proSettingCount > 0 && (
+            <button
+              type="button"
+              className="pro-clear-button"
+              onClick={handleClearProSettings}
+            >
+              プロ設定をクリア
+            </button>
+          )}
+          <button
+            type="button"
+            className={`pro-toggle-button ${showProMode ? 'active' : ''}`}
+            onClick={() => setShowProMode((prev) => !prev)}
+          >
+            {showProMode ? 'プロ詳細：ON' : 'プロ詳細：OFF'}
+          </button>
+        </div>
       </div>
 
       {/* 1. 出力タイプ */}
