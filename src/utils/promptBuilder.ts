@@ -1,13 +1,15 @@
 import type {
+  AspectRatio,
   BuilderState,
   BuiltPromptResult,
   DiffEditState,
+  MultiRefRole,
+  MultiRefState,
   PurposePreset,
   VisualOption,
 } from '../types/prompt';
 
-/** アスペクト比を自然言語の指示文へ変換するマップ */
-const ASPECT_RATIO_LABELS: Record<BuilderState['aspectRatio'], string> = {
+const ASPECT_LABELS: Record<AspectRatio, string> = {
   '1:1': '正方形（1:1）',
   '16:9': '横長（16:9）',
   '9:16': '縦長（9:16）',
@@ -15,132 +17,202 @@ const ASPECT_RATIO_LABELS: Record<BuilderState['aspectRatio'], string> = {
   '3:4': '標準の縦長（3:4）',
 };
 
-/** 文字列の前後空白を除去し、空なら null を返す */
-const normalize = (value: string): string | null => {
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
+const MULTI_REF_ROLE_LABELS: Record<MultiRefRole, string> = {
+  subject: '主役の人物・被写体（顔立ちや特徴を維持）',
+  background: '背景・場所・ロケーション',
+  outfit: '服装・コスチュームのデザイン',
+  style: '画風・色調・タッチ',
+  item: '小物・商品・持ち物',
+  composition: '構図・ポーズ・カメラアングル',
 };
 
-/** IDから該当するビジュアルオプションのフレーズを取得 */
-const findPhrase = (
-  options: readonly VisualOption[],
-  id: string | null
-): string | null => {
-  if (!id) return null;
-  const found = options.find((opt) => opt.id === id);
-  return found ? found.promptPhrase : null;
+const norm = (s?: string): string | null => {
+  if (!s) return null;
+  const t = s.trim();
+  return t.length > 0 ? t : null;
 };
 
-/**
- * 新規作成ビルダーの状態から Nano Banana 向け自然言語プロンプトを生成する
- */
 export function buildGenerationPrompt(
   state: BuilderState,
   purposes: readonly PurposePreset[],
-  visualOptions: readonly VisualOption[]
+  visuals: readonly VisualOption[]
 ): BuiltPromptResult {
+  const subject = norm(state.subject);
+  const location = norm(state.location);
+  const action = norm(state.action);
+  const textInImage = norm(state.textInImage);
+  const extraNotes = norm(state.extraNotes);
+
+  const layerBg = norm(state.layerBackground);
+  const layerMid = norm(state.layerMidground);
+  const layerFg = norm(state.layerForeground);
+
   const hints: string[] = [];
-  const subject = normalize(state.subject);
-  const location = normalize(state.location);
-  const action = normalize(state.action);
 
   if (!subject) {
     return {
       prompt: '',
       isReady: false,
-      hints: ['「誰が／何が（被写体）」を入力するとプロンプトが生成されます。'],
+      hints: ['「誰が／何が」を入力するとプロンプトが自動生成されます。'],
     };
   }
 
   const purpose = purposes.find((p) => p.id === state.purposeId);
-  const sections: string[] = [];
+  const lines: string[] = [];
 
-  // 1. 用途コンテキスト（冒頭に配置してモデルの解釈を固定）
-  if (purpose && purpose.contextPhrase) {
-    sections.push(`${purpose.contextPhrase}を作成してください。`);
-  } else {
-    sections.push('以下の内容で画像を作成してください。');
-  }
-
-  // 2. コアシーンの自然言語合成（空要素による助詞の破綻を防止）
-  const sceneParts: string[] = [];
-  if (location) sceneParts.push(`${location}で`);
-  sceneParts.push(`${subject}が`);
+  // 1. 用途とコア3要素
+  const coreParts: string[] = [];
+  if (location) coreParts.push(`${location}で`);
   if (action) {
-    sceneParts.push(`${action}しているシーン。`);
+    coreParts.push(`${action}している${subject}`);
   } else {
-    sceneParts.push('描かれているシーン。');
+    coreParts.push(subject);
   }
-  sections.push(sceneParts.join(''));
 
-  // 3. ビジュアル要素（画風・雰囲気・構図・照明）
-  const visualPhrases = [
-    findPhrase(visualOptions, state.styleId),
-    findPhrase(visualOptions, state.moodId),
-    findPhrase(visualOptions, state.cameraId),
-    findPhrase(visualOptions, state.lightingId),
-  ].filter((phrase): phrase is string => phrase !== null);
+  const prefix = purpose?.promptPrefix ?? '画像';
+  lines.push(`${coreParts.join('、')}の${prefix}を作成してください。`);
+
+  // 2. 空間レイヤー順（背景 → 中景 → 前景）
+  const layerParts: string[] = [];
+  if (layerBg) layerParts.push(`背景（奥）には${layerBg}`);
+  if (layerMid) layerParts.push(`中景には${layerMid}`);
+  if (layerFg) layerParts.push(`前景（手前）には${layerFg}`);
+  if (layerParts.length > 0) {
+    lines.push(`空間の奥行き構成：${layerParts.join('、')}を配置してください。`);
+  }
+
+  // 3. ビジュアル要素
+  const selectedIds = [
+    state.styleId,
+    state.moodId,
+    state.cameraId,
+    state.lightingId,
+  ].filter((id): id is string => id !== null);
+
+  const visualPhrases = selectedIds
+    .map((id) => visuals.find((v) => v.id === id)?.promptPhrase)
+    .filter((p): p is string => Boolean(p));
 
   if (visualPhrases.length > 0) {
-    sections.push(`表現・演出の指定：${visualPhrases.join('、')}。`);
-  } else {
-    hints.push('画風や雰囲気を1つ以上選ぶと、仕上がりが安定します。');
+    lines.push(`見た目のテイスト：${visualPhrases.join('、')}。`);
   }
 
-  // 4. 画像内テキスト指定（図解・ポスター等）
-  const textInImage = normalize(state.textInImage);
+  // 4. カラーパレット（HEX指定）
+  if (state.useColorPalette) {
+    const primary = norm(state.primaryColor);
+    const accent = norm(state.accentColor);
+    const colorParts: string[] = [];
+    if (primary) colorParts.push(`メインカラーに ${primary}`);
+    if (accent) colorParts.push(`アクセントカラーに ${accent}`);
+    if (colorParts.length > 0) {
+      lines.push(`配色指定：${colorParts.join('、')}を基調に全体を調和させてください。`);
+    }
+  }
+
+  // 5. 文字入れ＆文字デザイン詳細
   if (textInImage) {
-    sections.push(
-      `画像内のテキスト：「${textInImage}」を読みやすく自然なレイアウトで配置してください。`
+    const pos = norm(state.textPosition);
+    const style = norm(state.textStyle);
+    const designParts = [
+      pos && pos !== '指定なし' ? `配置は${pos}` : null,
+      style && style !== '指定なし' ? `書体・デザインは${style}` : null,
+    ].filter((v): v is string => v !== null);
+
+    const designSuffix =
+      designParts.length > 0 ? `（${designParts.join('、')}）` : '';
+    lines.push(
+      `画像内に「${textInImage}」という文字を読みやすく正確なスペルで配置してください${designSuffix}。`
     );
   }
 
-  // 5. 補足メモ
-  const extraNotes = normalize(state.extraNotes);
+  // 6. 補足
   if (extraNotes) {
-    sections.push(`追加のこだわり：${extraNotes}`);
+    lines.push(`追加のこだわり：${extraNotes}`);
   }
 
-  // 6. 縦横比の明示
-  sections.push(`画像の比率は${ASPECT_RATIO_LABELS[state.aspectRatio]}にしてください。`);
+  // 7. 比率
+  lines.push(`画像の比率は${ASPECT_LABELS[state.aspectRatio]}にしてください。`);
 
-  return {
-    prompt: sections.join('\n'),
-    isReady: true,
-    hints,
-  };
-}
-
-/**
- * 2回目以降の修正（差分編集）向けプロンプトを生成する
- */
-export function buildDiffEditPrompt(state: DiffEditState): BuiltPromptResult {
-  const keep = normalize(state.keepElements);
-  const change = normalize(state.changeElements);
-
-  if (!change) {
-    return {
-      prompt: '',
-      isReady: false,
-      hints: ['「変更したい要素」を入力してください。'],
-    };
-  }
-
-  const lines: string[] = [];
-
-  if (keep) {
-    lines.push(`元の画像の「${keep}」はそのまま維持してください。`);
-  }
-
-  lines.push(`変更点：${change}。`);
-
-  if (state.strictPreserve) {
-    lines.push('上記で指定した変更点以外の構図・人物・色味・背景は変えないでください。');
+  if (!location && !layerBg) {
+    hints.push('「どこで」または「空間レイヤー」を入れると背景の完成度が上がります。');
   }
 
   return {
     prompt: lines.join('\n'),
     isReady: true,
-    hints: keep ? [] : ['「そのまま残す要素」も書くと、意図しない崩れを防げます。'],
+    hints,
+  };
+}
+
+export function buildDiffEditPrompt(state: DiffEditState): BuiltPromptResult {
+  const keep = norm(state.keepElements);
+  const change = norm(state.changeElements);
+
+  if (!change) {
+    return {
+      prompt: '',
+      isReady: false,
+      hints: ['「変更・追加したい要素」を入力してください。'],
+    };
+  }
+
+  const lines: string[] = [];
+  if (keep) {
+    lines.push(`元の画像の「${keep}」はそのまま維持してください。`);
+  }
+  lines.push(`変更内容：${change}`);
+  if (state.strictPreserve) {
+    lines.push(
+      '重要：上記で指定した変更箇所以外（構図、被写体の特徴、ライティング、全体の色味）は一切変更しないでください。'
+    );
+  }
+
+  return {
+    prompt: lines.join('\n'),
+    isReady: true,
+    hints: ['1回の修正で変更する要素は1〜2点に絞ると崩れにくくなります。'],
+  };
+}
+
+export function buildMultiRefPrompt(state: MultiRefState): BuiltPromptResult {
+  const activeItems = state.items.filter(
+    (item) => item.role && (item.note.trim().length > 0 || state.items.length >= 2)
+  );
+  const blend = norm(state.blendInstruction);
+
+  if (activeItems.length < 2 && !blend) {
+    return {
+      prompt: '',
+      isReady: false,
+      hints: ['2枚以上の画像に役割を設定し、合成のイメージを入力してください。'],
+    };
+  }
+
+  const lines: string[] = [
+    '添付した複数の参照画像を以下の役割で組み合わせ、自然で統一感のある1枚の画像を生成してください。',
+  ];
+
+  state.items.forEach((item, index) => {
+    const roleDesc = MULTI_REF_ROLE_LABELS[item.role];
+    const note = norm(item.note);
+    const noteText = note ? `（補足：${note}）` : '';
+    lines.push(`・画像${index + 1}：${roleDesc}として使用${noteText}`);
+  });
+
+  if (blend) {
+    lines.push(`合成・シーンの指示：${blend}`);
+  }
+
+  lines.push(
+    '重要：各画像の要素を違和感なく馴染ませ、光の方向・影・色温度・パースを全体に統一してください。'
+  );
+  lines.push(`画像の比率は${ASPECT_LABELS[state.aspectRatio]}にしてください。`);
+
+  return {
+    prompt: lines.join('\n'),
+    isReady: true,
+    hints: [
+      'Geminiへ貼り付ける際は、番号順（画像1、画像2…）になるように画像を添付してから送信してください。',
+    ],
   };
 }

@@ -14,6 +14,8 @@ import type {
   AspectRatio,
   BuilderState,
   DiffEditState,
+  MultiRefRole,
+  MultiRefState,
   SavedPreset,
   VisualCategory,
 } from './types/prompt';
@@ -31,6 +33,7 @@ import {
 import {
   buildDiffEditPrompt,
   buildGenerationPrompt,
+  buildMultiRefPrompt,
 } from './utils/promptBuilder';
 import {
   loadCharacterPresets,
@@ -41,6 +44,7 @@ import {
 } from './utils/storage';
 
 type Mode = 'create' | 'character' | 'edit' | 'presets';
+type EditSubMode = 'diff' | 'multiref';
 
 const ASPECT_RATIOS: readonly AspectRatio[] = ['1:1', '16:9', '9:16', '4:3', '3:4'];
 const VISUAL_CATEGORIES: readonly VisualCategory[] = [
@@ -48,6 +52,32 @@ const VISUAL_CATEGORIES: readonly VisualCategory[] = [
   'mood',
   'camera',
   'lighting',
+];
+
+const TEXT_POSITIONS: readonly string[] = [
+  '指定なし',
+  '上部中央',
+  '中央',
+  '下部中央',
+  '左上の余白',
+  '右側の余白',
+];
+
+const TEXT_STYLES: readonly string[] = [
+  '指定なし',
+  '太字のモダンゴシック体',
+  '上品な明朝・セリフ体',
+  '温かみのある手書き風',
+  '立体的なネオン・ポップ文字',
+];
+
+const MULTI_REF_ROLE_OPTIONS: readonly { value: MultiRefRole; label: string }[] = [
+  { value: 'subject', label: '主役の人物・被写体' },
+  { value: 'background', label: '背景・場所' },
+  { value: 'outfit', label: '服装・コスチューム' },
+  { value: 'style', label: '画風・色調・タッチ' },
+  { value: 'item', label: '小物・商品・持ち物' },
+  { value: 'composition', label: '構図・ポーズ' },
 ];
 
 const INITIAL_BUILDER_STATE: BuilderState = {
@@ -62,6 +92,14 @@ const INITIAL_BUILDER_STATE: BuilderState = {
   aspectRatio: '1:1',
   textInImage: '',
   extraNotes: '',
+  layerBackground: '',
+  layerMidground: '',
+  layerForeground: '',
+  useColorPalette: false,
+  primaryColor: '#2563eb',
+  accentColor: '#f59e0b',
+  textPosition: '指定なし',
+  textStyle: '指定なし',
 };
 
 const INITIAL_EDIT_STATE: DiffEditState = {
@@ -70,13 +108,26 @@ const INITIAL_EDIT_STATE: DiffEditState = {
   strictPreserve: true,
 };
 
+const INITIAL_MULTIREF_STATE: MultiRefState = {
+  items: [
+    { id: 'ref_1', role: 'subject', note: '' },
+    { id: 'ref_2', role: 'background', note: '' },
+  ],
+  blendInstruction: '',
+  aspectRatio: '1:1',
+};
+
 function App() {
   const [mode, setMode] = useState<Mode>('create');
+  const [editSubMode, setEditSubMode] = useState<EditSubMode>('diff');
   const [builder, setBuilder] = useState<BuilderState>(INITIAL_BUILDER_STATE);
   const [character, setCharacter] = useState<CharacterState>(
     INITIAL_CHARACTER_STATE
   );
   const [editState, setEditState] = useState<DiffEditState>(INITIAL_EDIT_STATE);
+  const [multiRefState, setMultiRefState] = useState<MultiRefState>(
+    INITIAL_MULTIREF_STATE
+  );
   const [presets, setPresets] = useState<SavedPreset[]>(() => loadPresets());
   const [characterPresets, setCharacterPresets] = useState<SavedCharacterPreset[]>(
     () => loadCharacterPresets()
@@ -105,10 +156,13 @@ function App() {
       return buildCharacterPrompt(character);
     }
     if (mode === 'edit') {
+      if (editSubMode === 'multiref') {
+        return buildMultiRefPrompt(multiRefState);
+      }
       return buildDiffEditPrompt(editState);
     }
     return buildGenerationPrompt(builder, PURPOSE_PRESETS, VISUAL_OPTIONS);
-  }, [mode, builder, character, editState]);
+  }, [mode, editSubMode, builder, character, editState, multiRefState]);
 
   const isManualEditing = manualPrompt !== null;
   const displayPrompt = isManualEditing ? manualPrompt : result.prompt;
@@ -137,6 +191,15 @@ function App() {
       ]);
     }
     if (mode === 'edit') {
+      if (editSubMode === 'multiref') {
+        return checkNegativePhrases([
+          {
+            key: 'blendInstruction',
+            label: '合成・シーンの指示',
+            value: multiRefState.blendInstruction,
+          },
+        ]);
+      }
       return checkNegativePhrases([
         {
           key: 'changeElements',
@@ -149,9 +212,24 @@ function App() {
       { key: 'subject', label: '誰が／何が', value: builder.subject },
       { key: 'location', label: 'どこで', value: builder.location },
       { key: 'action', label: '何をしているか', value: builder.action },
+      {
+        key: 'layerBackground',
+        label: '背景（奥）',
+        value: builder.layerBackground ?? '',
+      },
+      {
+        key: 'layerMidground',
+        label: '中景',
+        value: builder.layerMidground ?? '',
+      },
+      {
+        key: 'layerForeground',
+        label: '前景（手前）',
+        value: builder.layerForeground ?? '',
+      },
       { key: 'extraNotes', label: 'その他のこだわり', value: builder.extraNotes },
     ]);
-  }, [mode, builder, character, editState]);
+  }, [mode, editSubMode, builder, character, editState, multiRefState]);
 
   const handleModeChange = (nextMode: Mode) => {
     setMode(nextMode);
@@ -226,7 +304,15 @@ function App() {
     }
 
     if (mode === 'edit') {
-      if (warning.fieldKey === 'changeElements') {
+      if (editSubMode === 'multiref' && warning.fieldKey === 'blendInstruction') {
+        setMultiRefState((prev) => ({
+          ...prev,
+          blendInstruction: prev.blendInstruction.replace(
+            warning.matchedText,
+            replacement
+          ),
+        }));
+      } else if (warning.fieldKey === 'changeElements') {
         setEditState((prev) => ({
           ...prev,
           changeElements: prev.changeElements.replace(
@@ -240,21 +326,61 @@ function App() {
 
     const key = warning.fieldKey as keyof Pick<
       BuilderState,
-      'subject' | 'location' | 'action' | 'extraNotes'
+      | 'subject'
+      | 'location'
+      | 'action'
+      | 'layerBackground'
+      | 'layerMidground'
+      | 'layerForeground'
+      | 'extraNotes'
     >;
     setBuilder((prev) => ({
       ...prev,
-      [key]: prev[key].replace(warning.matchedText, replacement),
+      [key]: (prev[key] ?? '').replace(warning.matchedText, replacement),
     }));
   };
 
-  // 新規作成ビルダー用プリセット操作
+  // マルチリファレンス操作
+  const handleAddMultiRefItem = () => {
+    if (multiRefState.items.length >= 4) return;
+    const defaultRoles: MultiRefRole[] = ['subject', 'background', 'outfit', 'style'];
+    const nextRole = defaultRoles[multiRefState.items.length] ?? 'item';
+    setMultiRefState((prev) => ({
+      ...prev,
+      items: [
+        ...prev.items,
+        { id: `ref_${Date.now()}`, role: nextRole, note: '' },
+      ],
+    }));
+  };
+
+  const handleRemoveMultiRefItem = (id: string) => {
+    if (multiRefState.items.length <= 2) return;
+    setMultiRefState((prev) => ({
+      ...prev,
+      items: prev.items.filter((item) => item.id !== id),
+    }));
+  };
+
+  const handleUpdateMultiRefItem = (
+    id: string,
+    patch: Partial<{ role: MultiRefRole; note: string }>
+  ) => {
+    setMultiRefState((prev) => ({
+      ...prev,
+      items: prev.items.map((item) =>
+        item.id === id ? { ...item, ...patch } : item
+      ),
+    }));
+  };
+
+  // 新規作成ビルダー用プリセット操作（過去データ互換マージ）
   const handleSavePreset = (preset: SavedPreset) => {
     setPresets((prev) => [preset, ...prev]);
   };
 
   const handleLoadPreset = (state: BuilderState) => {
-    setBuilder({ ...state });
+    setBuilder({ ...INITIAL_BUILDER_STATE, ...state });
     setManualPrompt(null);
     setMode('create');
   };
@@ -271,7 +397,7 @@ function App() {
     });
   };
 
-  // 人物・キャラ作成用プリセット操作
+  // 人物・キャラ作成用プリセット操作（過去データ互換マージ）
   const handleSaveCharacterPreset = (preset: SavedCharacterPreset) => {
     setCharacterPresets((prev) => [preset, ...prev]);
   };
@@ -312,15 +438,17 @@ function App() {
       setCopied(true);
     }
 
-    const modeLabelMap: Record<Mode, string> = {
-      create: '新規作成',
-      character: '人物・キャラ',
-      edit: '差分編集',
-      presets: 'プリセット',
-    };
-    setCopyHistory((prev) =>
-      pushCopyHistory(prev, modeLabelMap[mode], displayPrompt)
-    );
+    const modeLabel =
+      mode === 'edit' && editSubMode === 'multiref'
+        ? '複数画像合成'
+        : {
+            create: '新規作成',
+            character: '人物・キャラ',
+            edit: '差分編集',
+            presets: 'プリセット',
+          }[mode];
+
+    setCopyHistory((prev) => pushCopyHistory(prev, modeLabel, displayPrompt));
 
     window.setTimeout(() => setCopied(false), 2000);
   };
@@ -329,7 +457,11 @@ function App() {
     if (mode === 'character') {
       setCharacter(INITIAL_CHARACTER_STATE);
     } else if (mode === 'edit') {
-      setEditState(INITIAL_EDIT_STATE);
+      if (editSubMode === 'multiref') {
+        setMultiRefState(INITIAL_MULTIREF_STATE);
+      } else {
+        setEditState(INITIAL_EDIT_STATE);
+      }
     } else {
       setBuilder(INITIAL_BUILDER_STATE);
     }
@@ -377,7 +509,7 @@ function App() {
           className={`tab-button ${mode === 'edit' ? 'active' : ''}`}
           onClick={() => handleModeChange('edit')}
         >
-          差分編集（修正）
+          差分編集・合成
         </button>
         <button
           type="button"
@@ -409,7 +541,7 @@ function App() {
                       type="button"
                       className="sample-chip"
                       onClick={() => {
-                        setBuilder({ ...sample.state });
+                        setBuilder({ ...INITIAL_BUILDER_STATE, ...sample.state });
                         setManualPrompt(null);
                         setCopied(false);
                       }}
@@ -518,7 +650,7 @@ function App() {
 
               {/* 4. 比率・文字入れ・補足 */}
               <div className="card-section">
-                <h2>4. 比率・追加指定</h2>
+                <h2>4. 比率・文字入れ・補足</h2>
                 <div className="field-group">
                   <label>画像の比率</label>
                   <div className="ratio-row">
@@ -555,6 +687,50 @@ function App() {
                   />
                 </div>
 
+                {builder.textInImage.trim().length > 0 && (
+                  <div className="two-col-fields">
+                    <div className="field-group">
+                      <label htmlFor="textPosition">文字の配置</label>
+                      <select
+                        id="textPosition"
+                        value={builder.textPosition ?? '指定なし'}
+                        onChange={(e) =>
+                          setBuilder((prev) => ({
+                            ...prev,
+                            textPosition: e.target.value,
+                          }))
+                        }
+                      >
+                        {TEXT_POSITIONS.map((pos) => (
+                          <option key={pos} value={pos}>
+                            {pos}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="field-group">
+                      <label htmlFor="textStyle">文字のデザイン・書体</label>
+                      <select
+                        id="textStyle"
+                        value={builder.textStyle ?? '指定なし'}
+                        onChange={(e) =>
+                          setBuilder((prev) => ({
+                            ...prev,
+                            textStyle: e.target.value,
+                          }))
+                        }
+                      >
+                        {TEXT_STYLES.map((style) => (
+                          <option key={style} value={style}>
+                            {style}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                )}
+
                 <div className="field-group">
                   <label htmlFor="extraNotes">その他のこだわり（任意）</label>
                   <textarea
@@ -571,66 +747,329 @@ function App() {
                   />
                 </div>
               </div>
+
+              {/* 5. 詳細オプション：空間レイヤー順 ＆ HEXカラー指定 */}
+              <details className="accordion-section">
+                <summary className="accordion-summary">
+                  詳細オプション：空間レイヤー（奥行き）＆ HEXカラー指定（任意）
+                </summary>
+                <div className="accordion-body">
+                  <p className="section-note">
+                    背景→中景→前景の順に指定すると、複雑な構図でも奥行きが安定します。
+                  </p>
+                  <div className="field-group">
+                    <label htmlFor="layerBackground">背景（一番奥）</label>
+                    <input
+                      id="layerBackground"
+                      type="text"
+                      placeholder="例：夕焼けに染まる遠くの山並みと淡い雲"
+                      value={builder.layerBackground ?? ''}
+                      onChange={(e) =>
+                        setBuilder((prev) => ({
+                          ...prev,
+                          layerBackground: e.target.value,
+                        }))
+                      }
+                    />
+                  </div>
+
+                  <div className="field-group">
+                    <label htmlFor="layerMidground">中景（中間）</label>
+                    <input
+                      id="layerMidground"
+                      type="text"
+                      placeholder="例：木製のベンチと並木道"
+                      value={builder.layerMidground ?? ''}
+                      onChange={(e) =>
+                        setBuilder((prev) => ({
+                          ...prev,
+                          layerMidground: e.target.value,
+                        }))
+                      }
+                    />
+                  </div>
+
+                  <div className="field-group">
+                    <label htmlFor="layerForeground">前景（一番手前）</label>
+                    <input
+                      id="layerForeground"
+                      type="text"
+                      placeholder="例：少しぼけた桜の枝と花びら"
+                      value={builder.layerForeground ?? ''}
+                      onChange={(e) =>
+                        setBuilder((prev) => ({
+                          ...prev,
+                          layerForeground: e.target.value,
+                        }))
+                      }
+                    />
+                  </div>
+
+                  <hr className="section-divider" />
+
+                  <label className="checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(builder.useColorPalette)}
+                      onChange={(e) =>
+                        setBuilder((prev) => ({
+                          ...prev,
+                          useColorPalette: e.target.checked,
+                        }))
+                      }
+                    />
+                    <span>HEXカラーコードで配色を指定する</span>
+                  </label>
+
+                  {builder.useColorPalette && (
+                    <div className="color-picker-grid">
+                      <div className="field-group">
+                        <label htmlFor="primaryColor">メインカラー</label>
+                        <div className="color-picker-row">
+                          <input
+                            id="primaryColor"
+                            type="color"
+                            className="color-swatch-input"
+                            value={builder.primaryColor ?? '#2563eb'}
+                            onChange={(e) =>
+                              setBuilder((prev) => ({
+                                ...prev,
+                                primaryColor: e.target.value,
+                              }))
+                            }
+                          />
+                          <span className="color-hex-code">
+                            {(builder.primaryColor ?? '#2563eb').toUpperCase()}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="field-group">
+                        <label htmlFor="accentColor">アクセントカラー</label>
+                        <div className="color-picker-row">
+                          <input
+                            id="accentColor"
+                            type="color"
+                            className="color-swatch-input"
+                            value={builder.accentColor ?? '#f59e0b'}
+                            onChange={(e) =>
+                              setBuilder((prev) => ({
+                                ...prev,
+                                accentColor: e.target.value,
+                              }))
+                            }
+                          />
+                          <span className="color-hex-code">
+                            {(builder.accentColor ?? '#f59e0b').toUpperCase()}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </details>
             </>
           ) : mode === 'character' ? (
             /* 人物・キャラ作成モード */
             <CharacterBuilder value={character} onChange={setCharacter} />
           ) : mode === 'edit' ? (
-            /* 差分編集モード */
-            <div className="card-section">
-              <h2>生成済み画像の修正指示を作る</h2>
-              <p className="section-note">
-                Geminiで生成した直後のチャットに貼り付けて使います。「残すもの」と「変えるもの」を分けると崩れにくくなります。
-              </p>
-
-              <div className="field-group">
-                <label htmlFor="keepElements">そのまま残す要素（任意）</label>
-                <input
-                  id="keepElements"
-                  type="text"
-                  placeholder="例：人物の顔とポーズ、テーブルの上のカップ"
-                  value={editState.keepElements}
-                  onChange={(e) =>
-                    setEditState((prev) => ({
-                      ...prev,
-                      keepElements: e.target.value,
-                    }))
-                  }
-                />
+            /* 差分編集・複数画像合成モード */
+            <>
+              <div className="card-section">
+                <h2>編集・合成モードの選択</h2>
+                <div className="preset-subtab-row">
+                  <button
+                    type="button"
+                    className={`choice-chip ${editSubMode === 'diff' ? 'selected' : ''}`}
+                    onClick={() => {
+                      setEditSubMode('diff');
+                      setManualPrompt(null);
+                    }}
+                  >
+                    1枚の差分編集（部分修正）
+                  </button>
+                  <button
+                    type="button"
+                    className={`choice-chip ${
+                      editSubMode === 'multiref' ? 'selected' : ''
+                    }`}
+                    onClick={() => {
+                      setEditSubMode('multiref');
+                      setManualPrompt(null);
+                    }}
+                  >
+                    複数画像の合成・役割指定（最大4枚）
+                  </button>
+                </div>
               </div>
 
-              <div className="field-group">
-                <label htmlFor="changeElements">変更・追加したい要素（必須）</label>
-                <textarea
-                  id="changeElements"
-                  rows={3}
-                  placeholder="例：背景を夕暮れの海辺に変更し、服の色をネイビーのジャケットに変える"
-                  value={editState.changeElements}
-                  onChange={(e) =>
-                    setEditState((prev) => ({
-                      ...prev,
-                      changeElements: e.target.value,
-                    }))
-                  }
-                />
-              </div>
+              {editSubMode === 'diff' ? (
+                <div className="card-section">
+                  <h2>生成済み画像の修正指示を作る</h2>
+                  <p className="section-note">
+                    Geminiで生成した直後のチャットに貼り付けて使います。「残すもの」と「変えるもの」を分けると崩れにくくなります。
+                  </p>
 
-              <label className="checkbox-row">
-                <input
-                  type="checkbox"
-                  checked={editState.strictPreserve}
-                  onChange={(e) =>
-                    setEditState((prev) => ({
-                      ...prev,
-                      strictPreserve: e.target.checked,
-                    }))
-                  }
-                />
-                <span>
-                  指定箇所以外（構図・人物・色味等）を変更しない指示を強める
-                </span>
-              </label>
-            </div>
+                  <div className="field-group">
+                    <label htmlFor="keepElements">そのまま残す要素（任意）</label>
+                    <input
+                      id="keepElements"
+                      type="text"
+                      placeholder="例：人物の顔とポーズ、テーブルの上のカップ"
+                      value={editState.keepElements}
+                      onChange={(e) =>
+                        setEditState((prev) => ({
+                          ...prev,
+                          keepElements: e.target.value,
+                        }))
+                      }
+                    />
+                  </div>
+
+                  <div className="field-group">
+                    <label htmlFor="changeElements">変更・追加したい要素（必須）</label>
+                    <textarea
+                      id="changeElements"
+                      rows={3}
+                      placeholder="例：背景を夕暮れの海辺に変更し、服の色をネイビーのジャケットに変える"
+                      value={editState.changeElements}
+                      onChange={(e) =>
+                        setEditState((prev) => ({
+                          ...prev,
+                          changeElements: e.target.value,
+                        }))
+                      }
+                    />
+                  </div>
+
+                  <label className="checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={editState.strictPreserve}
+                      onChange={(e) =>
+                        setEditState((prev) => ({
+                          ...prev,
+                          strictPreserve: e.target.checked,
+                        }))
+                      }
+                    />
+                    <span>
+                      指定箇所以外（構図・人物・色味等）を変更しない指示を強める
+                    </span>
+                  </label>
+                </div>
+              ) : (
+                <div className="card-section">
+                  <h2>複数画像の合成・役割指定（マルチリファレンス）</h2>
+                  <p className="section-note">
+                    Geminiへ複数枚の画像を添付する際、「画像1＝人物、画像2＝背景」のように役割を明示して自然に合成します。
+                  </p>
+
+                  {multiRefState.items.map((item, idx) => (
+                    <div key={item.id} className="multiref-item-card">
+                      <div className="multiref-item-header">
+                        <strong>画像 {idx + 1}</strong>
+                        {multiRefState.items.length > 2 && (
+                          <button
+                            type="button"
+                            className="reset-button"
+                            onClick={() => handleRemoveMultiRefItem(item.id)}
+                          >
+                            削除
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="two-col-fields">
+                        <div className="field-group">
+                          <label htmlFor={`ref-role-${item.id}`}>役割</label>
+                          <select
+                            id={`ref-role-${item.id}`}
+                            value={item.role}
+                            onChange={(e) =>
+                              handleUpdateMultiRefItem(item.id, {
+                                role: e.target.value as MultiRefRole,
+                              })
+                            }
+                          >
+                            {MULTI_REF_ROLE_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className="field-group">
+                          <label htmlFor={`ref-note-${item.id}`}>補足メモ（任意）</label>
+                          <input
+                            id={`ref-note-${item.id}`}
+                            type="text"
+                            placeholder="例：ジャケットだけ採用、右側に配置"
+                            value={item.note}
+                            onChange={(e) =>
+                              handleUpdateMultiRefItem(item.id, {
+                                note: e.target.value,
+                              })
+                            }
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+
+                  {multiRefState.items.length < 4 && (
+                    <button
+                      type="button"
+                      className="sync-button"
+                      onClick={handleAddMultiRefItem}
+                      style={{ marginBottom: '14px' }}
+                    >
+                      ＋ 参照画像を追加（最大4枚）
+                    </button>
+                  )}
+
+                  <div className="field-group">
+                    <label htmlFor="blendInstruction">合成・シーンの指示（任意）</label>
+                    <textarea
+                      id="blendInstruction"
+                      rows={2}
+                      placeholder="例：画像1の人物が画像2のカフェの窓際でくつろいでいる自然な写真にする"
+                      value={multiRefState.blendInstruction}
+                      onChange={(e) =>
+                        setMultiRefState((prev) => ({
+                          ...prev,
+                          blendInstruction: e.target.value,
+                        }))
+                      }
+                    />
+                  </div>
+
+                  <div className="field-group">
+                    <label>出力画像の比率</label>
+                    <div className="ratio-row">
+                      {ASPECT_RATIOS.map((ratio) => (
+                        <button
+                          key={ratio}
+                          type="button"
+                          className={`ratio-button ${
+                            multiRefState.aspectRatio === ratio ? 'selected' : ''
+                          }`}
+                          onClick={() =>
+                            setMultiRefState((prev) => ({
+                              ...prev,
+                              aspectRatio: ratio,
+                            }))
+                          }
+                        >
+                          {ratio}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </>
           ) : (
             /* マイプリセット管理モード */
             <PresetManager
