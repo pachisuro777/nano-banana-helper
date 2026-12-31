@@ -1,7 +1,7 @@
-import { SAMPLE_TEMPLATES } from './data/samples';
 import { useEffect, useMemo, useState } from 'react';
 import './App.css';
 import { PURPOSE_PRESETS } from './data/purposes';
+import { SAMPLE_TEMPLATES } from './data/samples';
 import { VISUAL_CATEGORY_LABELS, VISUAL_OPTIONS } from './data/visualOptions';
 import { PresetManager } from './features/presets/PresetManager';
 import type {
@@ -56,6 +56,7 @@ function App() {
   const [builder, setBuilder] = useState<BuilderState>(INITIAL_BUILDER_STATE);
   const [editState, setEditState] = useState<DiffEditState>(INITIAL_EDIT_STATE);
   const [presets, setPresets] = useState<SavedPreset[]>(() => loadPresets());
+  const [manualPrompt, setManualPrompt] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -69,6 +70,10 @@ function App() {
     }
     return buildGenerationPrompt(builder, PURPOSE_PRESETS, VISUAL_OPTIONS);
   }, [mode, builder, editState]);
+
+  const isManualEditing = manualPrompt !== null;
+  const displayPrompt = isManualEditing ? manualPrompt : result.prompt;
+  const canCopy = displayPrompt.trim().length > 0;
 
   const negativeWarnings = useMemo(() => {
     if (mode === 'edit') {
@@ -87,6 +92,11 @@ function App() {
       { key: 'extraNotes', label: 'その他のこだわり', value: builder.extraNotes },
     ]);
   }, [mode, builder, editState]);
+
+  const handleModeChange = (nextMode: Mode) => {
+    setMode(nextMode);
+    setManualPrompt(null);
+  };
 
   const handlePurposeChange = (purposeId: BuilderState['purposeId']) => {
     const preset = PURPOSE_PRESETS.find((p) => p.id === purposeId);
@@ -160,6 +170,7 @@ function App() {
 
   const handleLoadPreset = (state: BuilderState) => {
     setBuilder({ ...state });
+    setManualPrompt(null);
     setMode('create');
   };
 
@@ -176,14 +187,14 @@ function App() {
   };
 
   const handleCopy = async () => {
-    if (!result.isReady || !result.prompt) return;
+    if (!canCopy) return;
 
     try {
-      await navigator.clipboard.writeText(result.prompt);
+      await navigator.clipboard.writeText(displayPrompt);
       setCopied(true);
     } catch {
       const textarea = document.createElement('textarea');
-      textarea.value = result.prompt;
+      textarea.value = displayPrompt;
       textarea.style.position = 'fixed';
       textarea.style.opacity = '0';
       document.body.appendChild(textarea);
@@ -202,6 +213,7 @@ function App() {
     } else {
       setBuilder(INITIAL_BUILDER_STATE);
     }
+    setManualPrompt(null);
     setCopied(false);
   };
 
@@ -218,21 +230,21 @@ function App() {
         <button
           type="button"
           className={`tab-button ${mode === 'create' ? 'active' : ''}`}
-          onClick={() => setMode('create')}
+          onClick={() => handleModeChange('create')}
         >
           新規作成ビルダー
         </button>
         <button
           type="button"
           className={`tab-button ${mode === 'edit' ? 'active' : ''}`}
-          onClick={() => setMode('edit')}
+          onClick={() => handleModeChange('edit')}
         >
           2回目以降の修正（差分編集）
         </button>
         <button
           type="button"
           className={`tab-button ${mode === 'presets' ? 'active' : ''}`}
-          onClick={() => setMode('presets')}
+          onClick={() => handleModeChange('presets')}
         >
           マイプリセット ({presets.length})
         </button>
@@ -245,8 +257,12 @@ function App() {
               {/* 0. ワンクリックお試しサンプル */}
               <div className="sample-bar">
                 <div className="sample-bar-header">
-                  <span className="sample-bar-title">まずはお試し（サンプル入力）</span>
-                  <span className="sample-bar-sub">クリックでフォームに自動入力されます</span>
+                  <span className="sample-bar-title">
+                    まずはお試し（サンプル入力）
+                  </span>
+                  <span className="sample-bar-sub">
+                    クリックでフォームに自動入力されます
+                  </span>
                 </div>
                 <div className="sample-chip-row">
                   {SAMPLE_TEMPLATES.map((sample) => (
@@ -256,6 +272,7 @@ function App() {
                       className="sample-chip"
                       onClick={() => {
                         setBuilder({ ...sample.state });
+                        setManualPrompt(null);
                         setCopied(false);
                       }}
                     >
@@ -265,6 +282,7 @@ function App() {
                   ))}
                 </div>
               </div>
+
               {/* 1. 用途選択 */}
               <div className="card-section">
                 <h2>1. 何に使う画像ですか？</h2>
@@ -489,25 +507,47 @@ function App() {
         <aside className="output-column">
           <div className="output-card">
             <div className="output-header">
-              <h2>生成されたプロンプト</h2>
-              <button
-                type="button"
-                className="reset-button"
-                onClick={handleReset}
-              >
-                リセット
-              </button>
+              <div className="output-title-group">
+                <h2>生成されたプロンプト</h2>
+                {isManualEditing && (
+                  <span className="manual-badge">手動編集中</span>
+                )}
+              </div>
+              <div className="output-header-actions">
+                {isManualEditing && (
+                  <button
+                    type="button"
+                    className="sync-button"
+                    onClick={() => setManualPrompt(null)}
+                  >
+                    フォームに戻す
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="reset-button"
+                  onClick={handleReset}
+                >
+                  リセット
+                </button>
+              </div>
             </div>
 
+            {isManualEditing && (
+              <p className="manual-notice">
+                手動編集中のため左フォームの変更は反映されません。再度連動させるには「フォームに戻す」を押してください。
+              </p>
+            )}
+
             <textarea
-              className="prompt-preview"
-              readOnly
+              className={`prompt-preview ${isManualEditing ? 'is-manual' : ''}`}
               rows={9}
-              value={result.prompt}
-              placeholder="左側の必須項目を入力すると、ここにGemini向けのプロンプトが自動生成されます。"
+              value={displayPrompt}
+              onChange={(e) => setManualPrompt(e.target.value)}
+              placeholder="左側の必須項目を入力すると、ここにGemini向けのプロンプトが自動生成されます（直接編集も可能）。"
             />
 
-            {result.hints.length > 0 && (
+            {!isManualEditing && result.hints.length > 0 && (
               <ul className="hint-list">
                 {result.hints.map((hint, index) => (
                   <li key={index}>{hint}</li>
@@ -543,7 +583,7 @@ function App() {
               <button
                 type="button"
                 className="primary-button"
-                disabled={!result.isReady}
+                disabled={!canCopy}
                 onClick={handleCopy}
               >
                 {copied ? 'コピーしました！' : 'プロンプトをコピー'}
