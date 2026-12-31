@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import './App.css';
+import { ApiSettingsModal } from './components/ApiSettingsModal';
 import { HelpModal } from './components/HelpModal';
 import { PURPOSE_PRESETS } from './data/purposes';
 import { SAMPLE_TEMPLATES } from './data/samples';
@@ -9,6 +10,11 @@ import {
   INITIAL_CHARACTER_STATE,
 } from './features/character/CharacterBuilder';
 import { PresetManager } from './features/presets/PresetManager';
+import {
+  generateImageWithGeminiApi,
+  type GenerateImageResult,
+  type ImageSizeOption,
+} from './services/geminiImageApi';
 import type { CharacterState } from './types/character';
 import type {
   AspectRatio,
@@ -19,6 +25,12 @@ import type {
   SavedPreset,
   VisualCategory,
 } from './types/prompt';
+import {
+  detectApiKeyStorageMode,
+  loadApiKey,
+  maskApiKey,
+  type ApiKeyStorageMode,
+} from './utils/apiKeyStorage';
 import { buildCharacterPrompt } from './utils/characterPromptBuilder';
 import {
   loadCopyHistory,
@@ -254,6 +266,17 @@ function App() {
     loadCopyHistory()
   );
   const [isHelpOpen, setIsHelpOpen] = useState(false);
+  const [isApiSettingsOpen, setIsApiSettingsOpen] = useState(false);
+  const [apiKeyMask, setApiKeyMask] = useState(() => maskApiKey(loadApiKey()));
+  const [apiStorageMode, setApiStorageMode] = useState<ApiKeyStorageMode>(() =>
+    detectApiKeyStorageMode()
+  );
+  const [imageSize, setImageSize] = useState<ImageSizeOption>('1K');
+  const [isGeneratingImage, setIsGeneratingImage] = useState(false);
+  const [apiError, setApiError] = useState<string | null>(null);
+  const [generatedImage, setGeneratedImage] = useState<GenerateImageResult | null>(
+    null
+  );
   const [manualPrompt, setManualPrompt] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -285,6 +308,13 @@ function App() {
   const isManualEditing = manualPrompt !== null;
   const displayPrompt = isManualEditing ? manualPrompt : result.prompt;
   const canCopy = displayPrompt.trim().length > 0;
+
+  const currentAspectRatio: AspectRatio =
+    mode === 'character'
+      ? character.aspectRatio
+      : mode === 'edit' && editSubMode === 'multiref'
+      ? multiRefState.aspectRatio
+      : builder.aspectRatio;
 
   const negativeWarnings = useMemo(() => {
     if (mode === 'character') {
@@ -549,6 +579,45 @@ function App() {
     window.setTimeout(() => setCopied(false), 2000);
   };
 
+  const handleGenerateWithApi = async () => {
+    if (!canCopy || isGeneratingImage) return;
+
+    const apiKey = loadApiKey();
+    if (!apiKey) {
+      setApiError(null);
+      setIsApiSettingsOpen(true);
+      return;
+    }
+
+    setIsGeneratingImage(true);
+    setApiError(null);
+
+    try {
+      const res = await generateImageWithGeminiApi({
+        apiKey,
+        prompt: displayPrompt,
+        aspectRatio: currentAspectRatio,
+        imageSize,
+      });
+      setGeneratedImage(res);
+    } catch (err) {
+      setApiError(
+        err instanceof Error ? err.message : '画像生成中にエラーが発生しました。'
+      );
+    } finally {
+      setIsGeneratingImage(false);
+    }
+  };
+
+  const handleDownloadGeneratedImage = () => {
+    if (!generatedImage) return;
+    const ext = generatedImage.mimeType.includes('jpeg') ? 'jpg' : 'png';
+    const link = document.createElement('a');
+    link.href = generatedImage.imageDataUrl;
+    link.download = `nano-banana-${Date.now()}.${ext}`;
+    link.click();
+  };
+
   const handleReset = () => {
     if (mode === 'character') {
       setCharacter(INITIAL_CHARACTER_STATE);
@@ -563,6 +632,7 @@ function App() {
     }
     setManualPrompt(null);
     setCopied(false);
+    setApiError(null);
   };
 
   const totalPresetCount = presets.length + characterPresets.length;
@@ -572,13 +642,25 @@ function App() {
       <header className="app-header">
         <div className="app-header-top">
           <h1>Nano Banana プロンプト補助ツール</h1>
-          <button
-            type="button"
-            className="help-button"
-            onClick={() => setIsHelpOpen(true)}
-          >
-            ？ 使い方・コツ
-          </button>
+          <div className="output-header-actions">
+            <button
+              type="button"
+              className="sync-button"
+              onClick={() => setIsApiSettingsOpen(true)}
+            >
+              API設定
+              {apiKeyMask
+                ? `（${apiKeyMask}・${apiStorageMode === 'local' ? '保存' : 'メモリ'}）`
+                : ''}
+            </button>
+            <button
+              type="button"
+              className="help-button"
+              onClick={() => setIsHelpOpen(true)}
+            >
+              ？ 使い方・コツ
+            </button>
+          </div>
         </div>
         <p className="subtitle">
           選ぶ・埋めるだけで、Gemini向けの自然な画像生成プロンプトを自動作成します。
@@ -1281,6 +1363,72 @@ function App() {
               </a>
             </div>
 
+            <div className="api-inline-section">
+              <div className="field-group">
+                <label htmlFor="api-image-size">API出力サイズ</label>
+                <select
+                  id="api-image-size"
+                  value={imageSize}
+                  onChange={(e) => setImageSize(e.target.value as ImageSizeOption)}
+                >
+                  <option value="1K">1K（標準・高速）</option>
+                  <option value="2K">2K（高精細・文字/質感向け）</option>
+                </select>
+              </div>
+
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={!canCopy || isGeneratingImage}
+                onClick={handleGenerateWithApi}
+              >
+                {isGeneratingImage
+                  ? 'APIで生成中…'
+                  : apiKeyMask
+                  ? 'APIで直接生成（BYOK）'
+                  : 'APIキーを設定して直接生成'}
+              </button>
+
+              {apiError && (
+                <p className="api-feedback api-feedback-error" role="alert">
+                  {apiError}
+                </p>
+              )}
+
+              {generatedImage && (
+                <div className="api-result-card">
+                  <img
+                    src={generatedImage.imageDataUrl}
+                    alt="APIで生成された画像"
+                    className="api-result-image"
+                  />
+                  {generatedImage.textNote && (
+                    <p className="notice-text">{generatedImage.textNote}</p>
+                  )}
+                  <div className="api-result-actions">
+                    <button
+                      type="button"
+                      className="preset-load-button"
+                      onClick={handleDownloadGeneratedImage}
+                    >
+                      画像を保存
+                    </button>
+                    <button
+                      type="button"
+                      className="reset-button"
+                      onClick={() => {
+                        setMode('edit');
+                        setEditSubMode('diff');
+                        setManualPrompt(null);
+                      }}
+                    >
+                      差分編集タブへ
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
             <p className="notice-text">
               ※ Geminiで生成された画像には、AI生成を示す電子透かし（SynthID）が含まれます。
             </p>
@@ -1331,6 +1479,15 @@ function App() {
         </aside>
       </main>
 
+      <ApiSettingsModal
+        isOpen={isApiSettingsOpen}
+        onClose={() => setIsApiSettingsOpen(false)}
+        onApiKeyChange={(hasKey, nextMode) => {
+          setApiStorageMode(nextMode);
+          setApiKeyMask(hasKey ? maskApiKey(loadApiKey()) : '');
+          setApiError(null);
+        }}
+      />
       <HelpModal isOpen={isHelpOpen} onClose={() => setIsHelpOpen(false)} />
     </div>
   );
