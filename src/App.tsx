@@ -9,6 +9,10 @@ import type {
   VisualCategory,
 } from './types/prompt';
 import {
+  checkNegativePhrases,
+  type NegativeWarning,
+} from './utils/negativeChecker';
+import {
   buildDiffEditPrompt,
   buildGenerationPrompt,
 } from './utils/promptBuilder';
@@ -56,6 +60,24 @@ function App() {
     return buildDiffEditPrompt(editState);
   }, [mode, builder, editState]);
 
+  const negativeWarnings = useMemo(() => {
+    if (mode === 'create') {
+      return checkNegativePhrases([
+        { key: 'subject', label: '誰が／何が', value: builder.subject },
+        { key: 'location', label: 'どこで', value: builder.location },
+        { key: 'action', label: '何をしているか', value: builder.action },
+        { key: 'extraNotes', label: 'その他のこだわり', value: builder.extraNotes },
+      ]);
+    }
+    return checkNegativePhrases([
+      {
+        key: 'changeElements',
+        label: '変更・追加したい要素',
+        value: editState.changeElements,
+      },
+    ]);
+  }, [mode, builder, editState]);
+
   const handlePurposeChange = (purposeId: BuilderState['purposeId']) => {
     const preset = PURPOSE_PRESETS.find((p) => p.id === purposeId);
     setBuilder((prev) => ({
@@ -66,7 +88,10 @@ function App() {
   };
 
   const handleVisualToggle = (category: VisualCategory, optionId: string) => {
-    const keyMap: Record<VisualCategory, keyof Pick<BuilderState, 'styleId' | 'moodId' | 'cameraId' | 'lightingId'>> = {
+    const keyMap: Record<
+      VisualCategory,
+      keyof Pick<BuilderState, 'styleId' | 'moodId' | 'cameraId' | 'lightingId'>
+    > = {
       style: 'styleId',
       mood: 'moodId',
       camera: 'cameraId',
@@ -89,6 +114,30 @@ function App() {
         return builder.cameraId;
       case 'lighting':
         return builder.lightingId;
+    }
+  };
+
+  const handleApplySuggestion = (warning: NegativeWarning) => {
+    if (!warning.replaceWith) return;
+    const replacement = warning.replaceWith;
+
+    if (mode === 'create') {
+      const key = warning.fieldKey as keyof Pick<
+        BuilderState,
+        'subject' | 'location' | 'action' | 'extraNotes'
+      >;
+      setBuilder((prev) => ({
+        ...prev,
+        [key]: prev[key].replace(warning.matchedText, replacement),
+      }));
+    } else if (warning.fieldKey === 'changeElements') {
+      setEditState((prev) => ({
+        ...prev,
+        changeElements: prev.changeElements.replace(
+          warning.matchedText,
+          replacement
+        ),
+      }));
     }
   };
 
@@ -177,9 +226,7 @@ function App() {
               <div className="card-section">
                 <h2>2. 基本の内容を入力</h2>
                 <div className="field-group">
-                  <label htmlFor="subject">
-                    誰が／何が（必須）
-                  </label>
+                  <label htmlFor="subject">誰が／何が（必須）</label>
                   <input
                     id="subject"
                     type="text"
@@ -357,7 +404,9 @@ function App() {
                     }))
                   }
                 />
-                <span>指定箇所以外（構図・人物・色味等）を変更しない指示を強める</span>
+                <span>
+                  指定箇所以外（構図・人物・色味等）を変更しない指示を強める
+                </span>
               </label>
             </div>
           )}
@@ -391,6 +440,30 @@ function App() {
                   <li key={index}>{hint}</li>
                 ))}
               </ul>
+            )}
+
+            {negativeWarnings.length > 0 && (
+              <div className="warning-box" role="alert">
+                <p className="warning-title">肯定表現への言い換え提案</p>
+                {negativeWarnings.map((w) => (
+                  <div key={`${w.fieldKey}-${w.ruleId}`} className="warning-item">
+                    <p className="warning-text">
+                      <strong>{w.fieldLabel}</strong>の「{w.matchedText}」：
+                      {w.message}
+                    </p>
+                    <p className="warning-suggestion">{w.suggestion}</p>
+                    {w.replaceWith && (
+                      <button
+                        type="button"
+                        className="apply-suggestion-button"
+                        onClick={() => handleApplySuggestion(w)}
+                      >
+                        「{w.replaceWith}」に置き換える
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
             )}
 
             <div className="action-buttons">
