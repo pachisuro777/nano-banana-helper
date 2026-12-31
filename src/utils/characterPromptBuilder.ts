@@ -40,8 +40,14 @@ export function buildCharacterPrompt(state: CharacterState): BuiltPromptResult {
   // 1. 出力タイプと基本コンテキスト
   if (state.turnaroundSheet) {
     lines.push(
-      `${styleObj?.promptPhrase ?? '人物'}の三面図（正面・斜め45度・横90度の3視点を1枚に並べたキャラクターリファレンスシート）を作成してください。`
+      `${styleObj?.promptPhrase ?? '人物'}の三面図（左から正面・斜め45度・横90度の3視点を同一スケール・同一の立ち姿勢で横一列に並べたキャラクターリファレンスシート）を作成してください。`
     );
+    if (state.framingId !== 'frame_full') {
+      hints.push('三面図モードでは構図を「全身」にすると頭から足元まで揃いやすくなります。');
+    }
+    if (state.aspectRatio === '9:16' || state.aspectRatio === '3:4') {
+      hints.push('三面図モードでは3視点を横並びにするため、比率は「16:9」または「4:3」が推奨されます。');
+    }
   } else {
     lines.push(`${styleObj?.promptPhrase ?? '人物画像'}を作成してください。`);
   }
@@ -50,7 +56,9 @@ export function buildCharacterPrompt(state: CharacterState): BuiltPromptResult {
   const identityParts: string[] = [];
   if (state.ageGroup !== '指定なし') identityParts.push(state.ageGroup);
   if (state.gender !== '指定なし') identityParts.push(state.gender);
-  if (state.soloOnly) identityParts.push('1人のみ（他の人物は含めない）');
+  if (state.soloOnly && !state.turnaroundSheet) {
+    identityParts.push('1人のみ（他の人物は含めない）');
+  }
 
   if (identityParts.length > 0) {
     lines.push(`被写体：${identityParts.join('、')}。`);

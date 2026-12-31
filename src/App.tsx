@@ -25,7 +25,13 @@ import {
   buildDiffEditPrompt,
   buildGenerationPrompt,
 } from './utils/promptBuilder';
-import { loadPresets, savePresets } from './utils/storage';
+import {
+  loadCharacterPresets,
+  loadPresets,
+  saveCharacterPresets,
+  savePresets,
+  type SavedCharacterPreset,
+} from './utils/storage';
 
 type Mode = 'create' | 'character' | 'edit' | 'presets';
 
@@ -65,12 +71,19 @@ function App() {
   );
   const [editState, setEditState] = useState<DiffEditState>(INITIAL_EDIT_STATE);
   const [presets, setPresets] = useState<SavedPreset[]>(() => loadPresets());
+  const [characterPresets, setCharacterPresets] = useState<SavedCharacterPreset[]>(
+    () => loadCharacterPresets()
+  );
   const [manualPrompt, setManualPrompt] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     savePresets(presets);
   }, [presets]);
+
+  useEffect(() => {
+    saveCharacterPresets(characterPresets);
+  }, [characterPresets]);
 
   const result = useMemo(() => {
     if (mode === 'character') {
@@ -208,6 +221,7 @@ function App() {
     }));
   };
 
+  // 新規作成ビルダー用プリセット操作
   const handleSavePreset = (preset: SavedPreset) => {
     setPresets((prev) => [preset, ...prev]);
   };
@@ -224,6 +238,29 @@ function App() {
 
   const handleImportPresets = (imported: SavedPreset[]) => {
     setPresets((prev) => {
+      const existingIds = new Set(prev.map((p) => p.id));
+      const uniqueNew = imported.filter((p) => !existingIds.has(p.id));
+      return [...uniqueNew, ...prev];
+    });
+  };
+
+  // 人物・キャラ作成用プリセット操作
+  const handleSaveCharacterPreset = (preset: SavedCharacterPreset) => {
+    setCharacterPresets((prev) => [preset, ...prev]);
+  };
+
+  const handleLoadCharacterPreset = (state: CharacterState) => {
+    setCharacter({ ...state });
+    setManualPrompt(null);
+    setMode('character');
+  };
+
+  const handleDeleteCharacterPreset = (id: string) => {
+    setCharacterPresets((prev) => prev.filter((p) => p.id !== id));
+  };
+
+  const handleImportCharacterPresets = (imported: SavedCharacterPreset[]) => {
+    setCharacterPresets((prev) => {
       const existingIds = new Set(prev.map((p) => p.id));
       const uniqueNew = imported.filter((p) => !existingIds.has(p.id));
       return [...uniqueNew, ...prev];
@@ -263,6 +300,8 @@ function App() {
     setCopied(false);
   };
 
+  const totalPresetCount = presets.length + characterPresets.length;
+
   return (
     <div className="app-container">
       <header className="app-header">
@@ -299,7 +338,7 @@ function App() {
           className={`tab-button ${mode === 'presets' ? 'active' : ''}`}
           onClick={() => handleModeChange('presets')}
         >
-          マイプリセット ({presets.length})
+          マイプリセット ({totalPresetCount})
         </button>
       </nav>
 
@@ -550,11 +589,17 @@ function App() {
             /* マイプリセット管理モード */
             <PresetManager
               presets={presets}
+              characterPresets={characterPresets}
               currentBuilder={builder}
+              currentCharacter={character}
               onSavePreset={handleSavePreset}
               onLoadPreset={handleLoadPreset}
               onDeletePreset={handleDeletePreset}
               onImportPresets={handleImportPresets}
+              onSaveCharacterPreset={handleSaveCharacterPreset}
+              onLoadCharacterPreset={handleLoadCharacterPreset}
+              onDeleteCharacterPreset={handleDeleteCharacterPreset}
+              onImportCharacterPresets={handleImportCharacterPresets}
             />
           )}
         </section>

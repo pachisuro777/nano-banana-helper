@@ -12,11 +12,14 @@ import {
   CHAR_OUTFIT_CATEGORIES,
   CHAR_POSES,
   CHAR_STYLE_OPTIONS,
+  DETAIL_PRESETS,
 } from '../../data/characterOptions';
 import type { CharacterOption, CharacterState } from '../../types/character';
 import type { AspectRatio } from '../../types/prompt';
 
 const ASPECT_RATIOS: readonly AspectRatio[] = ['3:4', '1:1', '9:16', '4:3', '16:9'];
+
+type DetailFieldKey = keyof typeof DETAIL_PRESETS;
 
 export const INITIAL_CHARACTER_STATE: CharacterState = {
   styleType: 'photo',
@@ -80,6 +83,31 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
     update(key, value[key] === id ? null : id);
   };
 
+  // クイックプリセットを選択（既に入力がある場合は「、」で追記し、重複は避ける）
+  const appendDetailPreset = (key: DetailFieldKey, phrase: string) => {
+    const current = value[key].trim();
+    if (!current) {
+      update(key, phrase);
+      return;
+    }
+    if (current.includes(phrase)) return;
+    update(key, `${current}、${phrase}`);
+  };
+
+  // 三面図モード切替（オン時は構図＝全身・比率＝16:9へ自動調整）
+  const handleTurnaroundToggle = (checked: boolean) => {
+    if (checked) {
+      onChange({
+        ...value,
+        turnaroundSheet: true,
+        framingId: 'frame_full',
+        aspectRatio: '16:9',
+      });
+    } else {
+      update('turnaroundSheet', false);
+    }
+  };
+
   const renderChipGroup = (
     label: string,
     options: readonly CharacterOption[],
@@ -112,6 +140,24 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
           </button>
         ))}
       </div>
+    </div>
+  );
+
+  const renderQuickPresets = (key: DetailFieldKey) => (
+    <div className="quick-preset-row">
+      {DETAIL_PRESETS[key].map((phrase) => {
+        const isIncluded = value[key].includes(phrase);
+        return (
+          <button
+            key={phrase}
+            type="button"
+            className={`quick-preset-chip ${isIncluded ? 'active' : ''}`}
+            onClick={() => appendDetailPreset(key, phrase)}
+          >
+            ＋ {phrase}
+          </button>
+        );
+      })}
     </div>
   );
 
@@ -218,39 +264,40 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
       {/* 4. 詳細調整：顔・髪・体型・特徴 */}
       <details className="accordion-section">
         <summary className="accordion-summary">
-          詳細調整①：顔・髪・体型・固有の特徴（任意）
+          詳細調整①：顔・髪・体型・固有の特徴（プリセット＋任意）
         </summary>
         <div className="accordion-body">
-          <div className="two-col-fields">
-            <div className="field-group">
-              <label htmlFor="char-hair-style">髪型</label>
-              <input
-                id="char-hair-style"
-                type="text"
-                placeholder="例：肩までのボブ、短めのツーブロック"
-                value={value.hairStyle}
-                onChange={(e) => update('hairStyle', e.target.value)}
-              />
-            </div>
+          <div className="field-group">
+            <label htmlFor="char-hair-style">髪型</label>
+            {renderQuickPresets('hairStyle')}
+            <input
+              id="char-hair-style"
+              type="text"
+              placeholder="候補を選ぶか自由に入力（例：肩までのボブ）"
+              value={value.hairStyle}
+              onChange={(e) => update('hairStyle', e.target.value)}
+            />
+          </div>
 
-            <div className="field-group">
-              <label htmlFor="char-hair-color">髪色・質感</label>
-              <input
-                id="char-hair-color"
-                type="text"
-                placeholder="例：ツヤのある黒髪、淡いアッシュブラウン"
-                value={value.hairColor}
-                onChange={(e) => update('hairColor', e.target.value)}
-              />
-            </div>
+          <div className="field-group">
+            <label htmlFor="char-hair-color">髪色・質感</label>
+            {renderQuickPresets('hairColor')}
+            <input
+              id="char-hair-color"
+              type="text"
+              placeholder="候補を選ぶか自由に入力（例：ツヤのある黒髪）"
+              value={value.hairColor}
+              onChange={(e) => update('hairColor', e.target.value)}
+            />
           </div>
 
           <div className="field-group">
             <label htmlFor="char-eyes">目・瞳の特徴</label>
+            {renderQuickPresets('eyeDetail')}
             <input
               id="char-eyes"
               type="text"
-              placeholder="例：落ち着いた茶色の瞳、はっきりした二重"
+              placeholder="候補を選ぶか自由に入力（例：落ち着いた茶色の瞳）"
               value={value.eyeDetail}
               onChange={(e) => update('eyeDetail', e.target.value)}
             />
@@ -258,10 +305,11 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
 
           <div className="field-group">
             <label htmlFor="char-skin-body">肌質・体型</label>
+            {renderQuickPresets('skinAndBody')}
             <input
               id="char-skin-body"
               type="text"
-              placeholder="例：健康的な肌色、すらっとした細身の体型"
+              placeholder="候補を選ぶか自由に入力（例：健康的な肌、標準体型）"
               value={value.skinAndBody}
               onChange={(e) => update('skinAndBody', e.target.value)}
             />
@@ -269,10 +317,11 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
 
           <div className="field-group">
             <label htmlFor="char-traits">固有の特徴・アクセサリー</label>
+            {renderQuickPresets('uniqueTraits')}
             <input
               id="char-traits"
               type="text"
-              placeholder="例：細い金縁の丸眼鏡、左目下の小さなほくろ、シルバーのピアス"
+              placeholder="候補を選ぶか自由に入力（例：細い金縁の丸眼鏡）"
               value={value.uniqueTraits}
               onChange={(e) => update('uniqueTraits', e.target.value)}
             />
@@ -283,15 +332,16 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
       {/* 5. 詳細調整：服装・持ち物 */}
       <details className="accordion-section">
         <summary className="accordion-summary">
-          詳細調整②：服装のディテール・持ち物（任意）
+          詳細調整②：服装のディテール・持ち物（プリセット＋任意）
         </summary>
         <div className="accordion-body">
           <div className="field-group">
             <label htmlFor="char-outfit-detail">具体的な服装・色・素材</label>
+            {renderQuickPresets('outfitDetail')}
             <textarea
               id="char-outfit-detail"
               rows={2}
-              placeholder="例：ネイビーのウールジャケットの下に白いクルーネックTシャツ、ベージュのチノパン"
+              placeholder="候補を選ぶか自由に入力（例：ネイビーのジャケットに白Tシャツ）"
               value={value.outfitDetail}
               onChange={(e) => update('outfitDetail', e.target.value)}
             />
@@ -299,10 +349,11 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
 
           <div className="field-group">
             <label htmlFor="char-accessories">手に持つ小物・バッグ等</label>
+            {renderQuickPresets('accessories')}
             <input
               id="char-accessories"
               type="text"
-              placeholder="例：革製のトートバッグ、温かいコーヒーの紙カップ"
+              placeholder="候補を選ぶか自由に入力（例：革製のトートバッグ）"
               value={value.accessories}
               onChange={(e) => update('accessories', e.target.value)}
             />
@@ -338,7 +389,7 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
       {/* 7. 詳細調整：背景・特殊出力・補足 */}
       <details className="accordion-section">
         <summary className="accordion-summary">
-          詳細調整④：背景・三面図・追加のこだわり（任意）
+          詳細調整④：背景・三面図・追加のこだわり（プリセット＋任意）
         </summary>
         <div className="accordion-body">
           <div className="field-group">
@@ -377,10 +428,11 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
           {value.backgroundMode === 'custom' && (
             <div className="field-group">
               <label htmlFor="char-bg-text">背景・場所の描写</label>
+              {renderQuickPresets('backgroundText')}
               <input
                 id="char-bg-text"
                 type="text"
-                placeholder="例：午後の光が差し込む静かな図書館、緑豊かな公園の並木道"
+                placeholder="候補を選ぶか自由に入力（例：静かなカフェの窓際）"
                 value={value.backgroundText}
                 onChange={(e) => update('backgroundText', e.target.value)}
               />
@@ -392,9 +444,11 @@ export function CharacterBuilder({ value, onChange }: CharacterBuilderProps) {
               <input
                 type="checkbox"
                 checked={value.turnaroundSheet}
-                onChange={(e) => update('turnaroundSheet', e.target.checked)}
+                onChange={(e) => handleTurnaroundToggle(e.target.checked)}
               />
-              <span>三面図モード（正面・斜め45度・横90度を1枚に並べる）</span>
+              <span>
+                三面図モード（オンにすると構図＝全身・比率＝16:9へ自動調整）
+              </span>
             </label>
           </div>
 

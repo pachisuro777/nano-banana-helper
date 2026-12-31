@@ -1,8 +1,16 @@
+import type { CharacterState } from '../types/character';
 import type { BuilderState, SavedPreset } from '../types/prompt';
 
 const STORAGE_KEY = 'nano_banana_helper_presets_v1';
+const CHAR_STORAGE_KEY = 'nano_banana_helper_character_presets_v1';
 
-/** BuilderState の最低限の構造を満たしているか検証する型ガード */
+export interface SavedCharacterPreset {
+  id: string;
+  name: string;
+  createdAt: string;
+  state: CharacterState;
+}
+
 function isValidBuilderState(value: unknown): value is BuilderState {
   if (typeof value !== 'object' || value === null) return false;
   const v = value as Record<string, unknown>;
@@ -15,7 +23,17 @@ function isValidBuilderState(value: unknown): value is BuilderState {
   );
 }
 
-/** SavedPreset 配列として有効な要素だけを抽出する */
+function isValidCharacterState(value: unknown): value is CharacterState {
+  if (typeof value !== 'object' || value === null) return false;
+  const v = value as Record<string, unknown>;
+  return (
+    typeof v.styleType === 'string' &&
+    typeof v.gender === 'string' &&
+    typeof v.ageGroup === 'string' &&
+    typeof v.aspectRatio === 'string'
+  );
+}
+
 function sanitizePresets(raw: unknown): SavedPreset[] {
   if (!Array.isArray(raw)) return [];
   return raw.filter((item): item is SavedPreset => {
@@ -30,30 +48,60 @@ function sanitizePresets(raw: unknown): SavedPreset[] {
   });
 }
 
-/** localStorage からマイプリセット一覧を読み込む */
+function sanitizeCharacterPresets(raw: unknown): SavedCharacterPreset[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((item): item is SavedCharacterPreset => {
+    if (typeof item !== 'object' || item === null) return false;
+    const obj = item as Record<string, unknown>;
+    return (
+      typeof obj.id === 'string' &&
+      typeof obj.name === 'string' &&
+      typeof obj.createdAt === 'string' &&
+      isValidCharacterState(obj.state)
+    );
+  });
+}
+
 export function loadPresets(): SavedPreset[] {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    return sanitizePresets(parsed);
+    return sanitizePresets(JSON.parse(raw));
   } catch {
     return [];
   }
 }
 
-/** localStorage へマイプリセット一覧を保存する */
 export function savePresets(presets: readonly SavedPreset[]): boolean {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(presets));
     return true;
   } catch {
-    // プライベートモードや容量超過（QuotaExceededError）時の安全フォールバック
     return false;
   }
 }
 
-/** 一意なプリセットIDを生成する */
+export function loadCharacterPresets(): SavedCharacterPreset[] {
+  try {
+    const raw = window.localStorage.getItem(CHAR_STORAGE_KEY);
+    if (!raw) return [];
+    return sanitizeCharacterPresets(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
+export function saveCharacterPresets(
+  presets: readonly SavedCharacterPreset[]
+): boolean {
+  try {
+    window.localStorage.setItem(CHAR_STORAGE_KEY, JSON.stringify(presets));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function createPresetId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
@@ -61,28 +109,47 @@ export function createPresetId(): string {
   return `preset_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
-/** プリセット一覧を JSON ファイルとしてダウンロードする */
-export function exportPresetsToJson(presets: readonly SavedPreset[]): void {
-  const json = JSON.stringify(presets, null, 2);
+function downloadJson(data: unknown, filenamePrefix: string): void {
+  const json = JSON.stringify(data, null, 2);
   const blob = new Blob([json], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
 
   const dateStr = new Date().toISOString().slice(0, 10);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `nano-banana-presets-${dateStr}.json`;
+  a.download = `${filenamePrefix}-${dateStr}.json`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
 }
 
-/** 読み込んだ JSON 文字列を検証し、プリセット配列として返す */
+export function exportPresetsToJson(presets: readonly SavedPreset[]): void {
+  downloadJson(presets, 'nano-banana-presets');
+}
+
+export function exportCharacterPresetsToJson(
+  presets: readonly SavedCharacterPreset[]
+): void {
+  downloadJson(presets, 'nano-banana-character-presets');
+}
+
 export function parseImportedPresets(jsonText: string): SavedPreset[] {
   const parsed: unknown = JSON.parse(jsonText);
   const valid = sanitizePresets(parsed);
   if (valid.length === 0) {
-    throw new Error('有効なプリセットデータが見つかりませんでした。');
+    throw new Error('有効な新規作成プリセットが見つかりませんでした。');
+  }
+  return valid;
+}
+
+export function parseImportedCharacterPresets(
+  jsonText: string
+): SavedCharacterPreset[] {
+  const parsed: unknown = JSON.parse(jsonText);
+  const valid = sanitizeCharacterPresets(parsed);
+  if (valid.length === 0) {
+    throw new Error('有効な人物・キャラプリセットが見つかりませんでした。');
   }
   return valid;
 }
