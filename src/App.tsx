@@ -746,6 +746,22 @@ function App() {
         <div className="app-header-top">
           <h1>Nano Banana プロンプト補助ツール</h1>
           <div className="output-header-actions">
+            <a
+              className="suite-link-button"
+              href="https://pachisuro777.github.io/omni-video-helper/"
+              target="_blank"
+              rel="noreferrer"
+            >
+              動画 ↗
+            </a>
+            <a
+              className="suite-link-button"
+              href="https://pachisuro777.github.io/lyria-music-helper/"
+              target="_blank"
+              rel="noreferrer"
+            >
+              音楽 ↗
+            </a>
             <button
               type="button"
               className="sync-button"
